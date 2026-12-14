@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
-import { Pressable, Share, Switch, View } from 'react-native';
+import { Linking, Pressable, Share, Switch, View } from 'react-native';
+import QRCode from 'react-native-qrcode-svg';
 import { cloud, QUICK, useKobbi } from './store';
 import { AVATAR_COLORS, LABELS, THEMES } from './theme';
 import { Btn, Card, Chip, Field, Row, T, useTheme, useTick } from './ui';
@@ -29,6 +30,15 @@ export function Onboarding() {
   const [label, setLabel] = useState('Mama');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    const take = (url?: string | null) => {
+      const m = url && /[?&]code=([A-Za-z0-9]{6})/.exec(url);
+      if (m) { setMode('join'); setCode(m[1].toUpperCase()); }
+    };
+    Linking.getInitialURL().then(take);
+    const sub = Linking.addEventListener('url', (e) => take(e.url));
+    return () => sub.remove();
+  }, []);
   const color = AVATAR_COLORS[LABELS.indexOf(label) % AVATAR_COLORS.length] ?? AVATAR_COLORS[0];
   const ok = name && label && (mode === 'join' ? code.length >= 6 : baby && sex && /^\d{4}-\d{2}-\d{2}$/.test(birth));
   return (
@@ -450,6 +460,10 @@ export function FamilyScreen() {
         <T sub size={12} bold>INVITE (FREE, NO SEAT LIMIT)</T>
         {cloud ? (
           <>
+            <View style={{ alignItems: 'center', padding: 10, backgroundColor: '#fff', borderRadius: 16, alignSelf: 'center' }}>
+              <QRCode value={`kobbi://join?code=${family.invite_code}`} size={160} />
+            </View>
+            <T sub size={12} center>Scan with the Kobbi app, or type the code:</T>
             <T size={34} bold center style={{ letterSpacing: 6 }}>{family.invite_code}</T>
             <Btn label="Share invite" onPress={() => Share.share({ message: `Join ${family.baby_name}'s care team on Kobbi 🧸\nInvite code: ${family.invite_code}\nkobbi://join?code=${family.invite_code}` })} />
           </>

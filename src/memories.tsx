@@ -113,8 +113,8 @@ export function MemoriesScreen() {
         </Row>
         {canLog && (
           <Row>
-            <Field placeholder="Another first…" value={custom} onChangeText={setCustom} style={{ flex: 1 }} />
-            <Btn label="Add" disabled={!custom.trim()} onPress={() => { addEvent({ type: 'milestone', subtype: custom.trim(), started_at: new Date().toISOString() }); setCustom(''); }} />
+            <Field placeholder="Another first…" value={custom} onChangeText={setCustom} style={{ flex: 1, minWidth: 0 }} />
+            <Btn label="Add" style={{ paddingHorizontal: 14 }} disabled={!custom.trim()} onPress={() => { addEvent({ type: 'milestone', subtype: custom.trim(), started_at: new Date().toISOString() }); setCustom(''); }} />
           </Row>
         )}
         {firsts.map((e) => <T key={e.id} sub size={13}>⭐ {e.subtype} — {new Date(e.started_at).toLocaleDateString()}</T>)}
