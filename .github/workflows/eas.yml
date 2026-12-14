@@ -1,0 +1,48 @@
+# Cloud: needs repo secret EXPO_TOKEN (expo.dev -> Account settings -> Access tokens).
+# push to main  -> publish an over-the-air update to installed preview apps (no PC needed)
+# manual run    -> build an installable Android APK (and iOS once an Apple account is added)
+name: Expo cloud
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Build platform
+        type: choice
+        options: [android, ios, all]
+        default: android
+jobs:
+  eas:
+    runs-on: ubuntu-latest
+    if: ${{ github.repository == 'empyreanwolf/kobbi' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - name: Check token
+        id: tok
+        run: echo "ok=${{ secrets.EXPO_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+      - uses: expo/expo-github-action@v8
+        if: steps.tok.outputs.ok == 'true'
+        with: { eas-version: latest, token: '${{ secrets.EXPO_TOKEN }}' }
+      - run: npm ci
+        if: steps.tok.outputs.ok == 'true'
+      - name: Link Expo project (first run only)
+        if: steps.tok.outputs.ok == 'true'
+        run: |
+          if ! grep -q '"projectId"' app.json; then
+            eas init --non-interactive --force
+            node -e "const f='app.json',j=require('./'+f),id=j.expo.extra.eas.projectId;j.expo.updates={url:'https://u.expo.dev/'+id};require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
+            git config user.name "kobbi-bot"; git config user.email "kobbi-bot@users.noreply.github.com"
+            git add app.json eas.json && git commit -m "Link Expo project [skip ci]" && git push
+          fi
+      - name: Build APK
+        if: steps.tok.outputs.ok == 'true' && github.event_name == 'workflow_dispatch'
+        run: eas build --platform ${{ inputs.platform }} --profile preview --non-interactive --no-wait
+      - name: Publish OTA update
+        if: steps.tok.outputs.ok == 'true' && github.event_name == 'push'
+        run: eas update --branch preview --message "${{ github.event.head_commit.message }}" --non-interactive
+      - name: No token yet
+        if: steps.tok.outputs.ok != 'true'
+        run: echo "Add EXPO_TOKEN secret to enable cloud builds/updates."

@@ -1,0 +1,19 @@
+KOBBI - let Claude run things on this PC (about 10 minutes, once)
+
+1. Close any black "Kobbi" Expo windows.
+2. On this PC open https://github.com/empyreanwolf/kobbi/settings/actions/runners/new
+   Choose "Windows" and "x64".
+3. Open PowerShell (Start menu > type PowerShell > Enter), type:   cd ~
+   Then copy-paste each command from the GitHub page, under "Download" and "Configure", one by one.
+4. When config.cmd asks questions:
+   - Runner group: press Enter
+   - Runner name: kobbi-pc
+   - Additional labels: kobbi-pc
+   - Work folder: press Enter
+   - Run as service? type N
+   STOP before the last "./run.cmd" line - you don't need it.
+5. Double-click "Setup Kobbi Runner.bat" (in this folder).
+6. Tell Claude "runner done".
+
+Safety: anyone who can push to empyreanwolf/kobbi can run commands on this PC.
+Keep the repo private and don't add collaborators.

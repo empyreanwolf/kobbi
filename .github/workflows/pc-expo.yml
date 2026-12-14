@@ -1,0 +1,48 @@
+# Runs on the user's own Windows PC (self-hosted runner labelled kobbi-pc).
+# On every push: pull latest code, install deps if needed, make sure Expo (tunnel) is running,
+# and print the Expo Go link in the job log.
+name: PC - keep Expo running
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      restart:
+        description: Force-restart Expo
+        type: boolean
+        default: false
+concurrency: pc-expo
+jobs:
+  expo:
+    runs-on: [self-hosted, kobbi-pc]
+    timeout-minutes: 15
+    steps:
+      - name: Update code and (re)start Expo
+        shell: powershell
+        run: |
+          $ErrorActionPreference = 'Continue'
+          $app = Join-Path $env:USERPROFILE 'Downloads\Kobbi\app'
+          if (!(Test-Path "$app\.git")) { git clone https://github.com/empyreanwolf/kobbi $app }
+          Set-Location $app
+          $before = (git hash-object package.json)
+          git fetch -q origin main
+          git reset -q --hard origin/main
+          $after = (git hash-object package.json)
+          if (!(Test-Path node_modules) -or $before -ne $after) { npm install --no-audit --no-fund }
+          $running = Get-NetTCPConnection -LocalPort 8081 -State Listen -ErrorAction SilentlyContinue
+          $restart = ('${{ inputs.restart }}' -eq 'true') -or ($before -ne $after)
+          if ($running -and $restart) {
+            $running | ForEach-Object { Stop-Process -Id $_.OwningProcess -Force -ErrorAction SilentlyContinue }
+            Start-Sleep 3; $running = $null
+          }
+          if (-not $running) {
+            Remove-Item expo.log -ErrorAction SilentlyContinue
+            $env:RUNNER_TRACKING_ID = ''   # keep Expo alive after this job ends
+            $env:CI = '1'
+            Start-Process cmd -ArgumentList '/c', 'npx expo start --tunnel ngrok > expo.log 2>&1' -WorkingDirectory $app -WindowStyle Hidden
+            for ($i = 0; $i -lt 30; $i++) { Start-Sleep 5; if (Select-String -Path expo.log -Pattern 'exp\.direct' -Quiet -ErrorAction SilentlyContinue) { break } }
+          }
+          Write-Host '---- Expo ----'
+          Select-String -Path expo.log -Pattern 'exp\.direct|Tunnel|Error' -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Line }
+          $v = Select-String -Path src\version.ts -Pattern "VERSION = '(.*)'" | ForEach-Object { $_.Matches[0].Groups[1].Value }
+          Write-Host "Serving Kobbi v$v"
