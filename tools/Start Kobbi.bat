@@ -11,9 +11,8 @@ if errorlevel 1 (
   winget install -e --id Git.Git --accept-source-agreements --accept-package-agreements
   set "PATH=%PATH%;C:\Program Files\Git\cmd"
 )
-if exist kobbi\package.json if not exist kobbi\.git ren kobbi kobbi-old
-if not exist kobbi\.git git clone https://github.com/empyreanwolf/kobbi kobbi
-cd kobbi
+if not exist app\.git git clone https://github.com/empyreanwolf/kobbi app
+cd app
 git pull --ff-only -q
 if not exist node_modules\@expo\ngrok call npm install
 start "Kobbi auto-update" /min cmd /c tools\auto-update.bat
