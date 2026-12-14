@@ -1,0 +1,38 @@
+# Kobbi — core tracker (V1 slice)
+
+Expo (SDK 58) React Native app for iPhone + Android. Works **offline/local** out of the box; add Supabase keys for **live family sync**.
+
+## What's in this build
+- Onboarding: new baby, or join a family with an invite code
+- Nursery: genderless avatars with floating labels, baby state (Zzz / full tummy), **On/Off duty** baton
+- One-handed logging: Nursing L/R timer (10-min switch nudge), Bottle (Formula / Breast milk / Combo, **1 ml picker**), Pump (total or L/R), Sleep start/stop, Wet/Dirty, Drops & vitamins (✓ shows who gave it today, prevents double-dosing)
+- Post-feed "Did baby fall asleep?" prompt at night; sleep auto-stops when a feed or diaper is logged
+- Smart reminders: age-based feed window (shortened after a small bottle), nap sweet-spot from wake windows, pump every 3h. Sent only to on-duty caregivers, quiet during naps (newborn wake-to-feed override), and rescheduled on every log so early logs cancel them
+- Live timeline, Today totals (ml by type, sleep, diapers)
+- Family: invite code share, owner sets "Can log" / "View only"
+- Themes per device: Oat, Sage, Lavender, Sky, **3 AM Midnight Amber**
+
+## Run on your phone (no Mac needed)
+1. Install Node 20+ on your PC, then in this folder: `npm install`
+2. `npx expo start` → scan the QR with the **Expo Go** app (iPhone camera / Android Expo Go).
+   - Note: Expo Go on Android can't schedule notifications; use a dev build (step below) to test reminders.
+
+## Turn on family sync (Supabase, free tier)
+1. Create a project at supabase.com
+2. SQL Editor → paste and run `supabase/schema.sql`
+3. Authentication → Sign In / Providers → enable **Anonymous sign-ins**
+4. Copy `.env.example` to `.env` and fill Project URL + anon key (Settings → API)
+5. Restart `npx expo start`. Create the family on one phone, share the code, join on the other.
+
+## Build real apps (cloud, no Mac)
+`npx eas-cli@latest build --profile preview --platform android` → installable APK.
+iOS needs an Apple Developer account ($99/yr): `npx eas-cli@latest build --platform ios`, then TestFlight.
+
+## Known limits / next steps
+- Reminders are local notifications. If the on-duty phone is closed and another caregiver logs, that phone's old reminder can still fire → next step: Supabase Edge Function + Expo Push for server-side routing.
+- Anonymous accounts are per device; reinstalling loses access (add email/Apple/Google sign-in next).
+- iOS doesn't expose Screen Time/Focus data, so "phone downtime sleep" must use Apple Health / app-open gaps instead.
+- Not yet: QR invite, avatar wardrobe, quests/badges, affiliate links (rest of V1).
+
+## Auto-update for testers (Windows PC)
+Double-click `tools/Start Kobbi.bat` (copy it next to the `kobbi` folder). It clones/pulls this repo, starts Expo with a tunnel, and opens a minimised "Kobbi auto-update" window that runs `git pull` every 60 s. Phones connected through Expo Go reload automatically when new code lands. The version shows under the baby's name and in Settings — bump `src/version.ts` on every push.

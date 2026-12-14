@@ -1,0 +1,38 @@
+{
+  "expo": {
+    "name": "Kobbi",
+    "slug": "kobbi",
+    "version": "1.0.1",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.inkmaginary.kobbi",
+      "buildNumber": "2"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F7F1E8",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "com.inkmaginary.kobbi",
+      "versionCode": 2
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "scheme": "kobbi",
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "color": "#D9A46C"
+        }
+      ]
+    ]
+  }
+}

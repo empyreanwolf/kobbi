@@ -1,0 +1,100 @@
+import { Ev } from './types';
+
+const H = 3600_000;
+const M = 60_000;
+
+export const ageDays = (birth: string, now = Date.now()) =>
+  Math.max(0, Math.floor((now - new Date(birth + 'T00:00:00').getTime()) / 86_400_000));
+
+/** Base feed interval by age (hours). */
+function feedIntervalH(days: number) {
+  if (days < 30) return 2.5;
+  if (days < 90) return 3;
+  if (days < 180) return 3.5;
+  return 4;
+}
+
+/** Typical single bottle volume by age (ml) – used to shorten the window after a small feed. */
+function expectedMl(days: number) {
+  if (days < 7) return 45;
+  if (days < 30) return 80;
+  if (days < 90) return 120;
+  if (days < 180) return 150;
+  return 180;
+}
+
+/** Wake window [min, max] in minutes by age. */
+export function wakeWindow(days: number): [number, number] {
+  if (days < 30) return [45, 60];
+  if (days < 60) return [60, 90];
+  if (days < 120) return [75, 120];
+  if (days < 210) return [120, 180];
+  return [150, 240];
+}
+
+export interface Prediction {
+  key: 'feed' | 'nap' | 'pump';
+  at: number; // ms epoch
+  title: string;
+  body: string;
+  suppressed?: string; // reason it won't notify
+}
+
+const last = (evs: Ev[], type: Ev['type']) => evs.find((e) => e.type === type); // evs sorted desc
+
+export function activeSleep(evs: Ev[]) {
+  const s = last(evs, 'sleep');
+  return s && !s.ended_at ? s : undefined;
+}
+
+export function predict(evs: Ev[], birth: string, babyName: string, wakeToFeed: boolean, now = Date.now()): Prediction[] {
+  const days = ageDays(birth, now);
+  const out: Prediction[] = [];
+  const sleeping = activeSleep(evs);
+
+  // Feed: from last feed start, shortened if last bottle was small
+  const lf = last(evs, 'feed');
+  if (lf) {
+    let interval = feedIntervalH(days) * H;
+    if (lf.ml && lf.subtype !== 'nursing' && lf.ml < expectedMl(days) * 0.7) interval *= 0.8;
+    const at = new Date(lf.started_at).getTime() + interval;
+    const p: Prediction = { key: 'feed', at, title: `${babyName} may be hungry soon 🍼`, body: 'Next feed window is opening.' };
+    if (sleeping && !(wakeToFeed && days < 30)) p.suppressed = 'baby is napping';
+    out.push(p);
+  }
+
+  // Nap sweet spot: from end of last sleep
+  const ls = evs.find((e) => e.type === 'sleep' && e.ended_at);
+  if (!sleeping && ls?.ended_at) {
+    const [lo] = wakeWindow(days);
+    const at = new Date(ls.ended_at).getTime() + (lo - 10) * M; // nudge 10 min before window
+    out.push({ key: 'nap', at, title: 'Nap sweet-spot coming 🌙', body: `Start wind-down — ${babyName}'s wake window is ~${lo} min.` });
+  }
+
+  // Pump: 3h after last pump (only if family pumps)
+  const lp = last(evs, 'pump');
+  if (lp) {
+    out.push({ key: 'pump', at: new Date(lp.started_at).getTime() + 3 * H, title: 'Pump reminder 💧', body: 'About 3 hours since the last session.' });
+  }
+  return out.sort((a, b) => a.at - b.at);
+}
+
+export function fmtRel(ms: number, now = Date.now()) {
+  const d = Math.round((ms - now) / M);
+  const a = Math.abs(d);
+  if (a < 1) return 'just now';
+  const s = a < 60 ? `${a}m` : `${Math.floor(a / 60)}h ${a % 60}m`;
+  return d >= 0 ? `in ${s}` : `${s} ago`;
+}
+
+export function fmtTime(iso: string) {
+  const d = new Date(iso);
+  return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+}
+
+export function fmtDur(ms: number) {
+  const m = Math.max(0, Math.round(ms / M));
+  return m < 60 ? `${m}m` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+export const isNight = (d = new Date()) => d.getHours() >= 21 || d.getHours() < 6;
