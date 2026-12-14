@@ -27,7 +27,12 @@
       "versionCode": 5
     },
     "web": {
-      "favicon": "./assets/favicon.png"
+      "favicon": "./assets/favicon.png",
+      "output": "single",
+      "name": "Kobbi",
+      "shortName": "Kobbi",
+      "themeColor": "#D9A46C",
+      "backgroundColor": "#F7F1E8"
     },
     "scheme": "kobbi",
     "plugins": [
