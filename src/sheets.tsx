@@ -4,6 +4,7 @@ import { useKobbi } from './store';
 import { Btn, Chip, MlPicker, Row, T, useTheme, useTick, WhenPicker } from './ui';
 import { fmtDur, fmtTime } from './reminders';
 import { cancelNudge, nudgeIn } from './notify';
+import { ThawedBanner } from './stash';
 
 export type SheetKind = 'nursing' | 'bottle' | 'pump' | 'supplement' | null;
 
@@ -33,6 +34,8 @@ function NursingSheet({ onClose }: { onClose: () => void }) {
   const [since, setSince] = useState<number | null>(null);
   const [startedAt, setStartedAt] = useState<string | null>(null);
   const [nudge, setNudge] = useState<string | null>(null);
+  const [weighed, setWeighed] = useState(false);
+  const [wml, setWml] = useState(60);
   const nudgeRef = useRef<string | null>(null);
   nudgeRef.current = nudge;
   useEffect(() => () => void cancelNudge(nudgeRef.current), []);
@@ -63,6 +66,7 @@ function NursingSheet({ onClose }: { onClose: () => void }) {
       started_at: startedAt ?? new Date().toISOString(),
       ended_at: new Date().toISOString(),
       note: `L ${fmtDur(L)} · R ${fmtDur(R)}`,
+      ml: weighed ? wml : null,
     });
     onClose();
   };
@@ -79,18 +83,21 @@ function NursingSheet({ onClose }: { onClose: () => void }) {
         ))}
       </Row>
       <T sub center>Switch-side nudge after 10 min on one side.</T>
+      <Row style={{ justifyContent: 'center' }}><Chip label="Weighed feed (add ml)" on={weighed} onPress={() => setWeighed(!weighed)} /></Row>
+      {weighed && <MlPicker value={wml} onChange={setWml} />}
       <Btn big label="Save feed" disabled={!startedAt} onPress={save} />
     </Sheet>
   );
 }
 
 function BottleSheet({ onClose }: { onClose: () => void }) {
-  const { addEvent } = useKobbi();
+  const { addEvent, settings } = useKobbi();
   const [kind, setKind] = useState<'formula' | 'ebm' | 'combo'>('formula');
   const [ml, setMl] = useState(60);
   const [when, setWhen] = useState(0);
   return (
     <Sheet title="Bottle" onClose={onClose}>
+      {settings.stashOn && <ThawedBanner />}
       <Row style={{ justifyContent: 'center', flexWrap: 'wrap' }}>
         <Chip label="Formula" on={kind === 'formula'} onPress={() => setKind('formula')} />
         <Chip label="Breast milk" on={kind === 'ebm'} onPress={() => setKind('ebm')} />

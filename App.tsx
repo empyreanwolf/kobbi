@@ -1,18 +1,23 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { SafeAreaProvider, SafeAreaView } from 'react-native-safe-area-context';
 import { KobbiProvider, useKobbi } from './src/store';
 import { useTheme, T } from './src/ui';
-import { Home, Onboarding, Timeline, FamilyScreen, SettingsScreen } from './src/screens';
+import { Home, Onboarding, Timeline, BabyScreen, MeScreen } from './src/screens';
+import { CareScreen } from './src/care';
+import { MemoriesScreen } from './src/memories';
+import { startActivityTracking } from './src/wellbeing';
 import { Sheets, SheetKind } from './src/sheets';
 import { useReminderScheduler } from './src/notify';
 
 const TABS = [
   ['home', '🏡', 'Nursery'],
   ['timeline', '📜', 'Timeline'],
-  ['family', '👪', 'Family'],
-  ['settings', '⚙️', 'Settings'],
+  ['baby', '👶', 'Baby'],
+  ['memories', '📸', 'Memories'],
+  ['care', '🩺', 'Care'],
+  ['me', '🧑', 'Me'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -22,6 +27,7 @@ function Shell() {
   const [tab, setTab] = useState<Tab>('home');
   const [sheet, setSheet] = useState<SheetKind>(null);
   useReminderScheduler();
+  useEffect(() => startActivityTracking(), []);
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: t.bg }} edges={['top', 'left', 'right']}>
@@ -40,10 +46,14 @@ function Shell() {
           <Home open={setSheet} />
         ) : tab === 'timeline' ? (
           <Timeline />
-        ) : tab === 'family' ? (
-          <FamilyScreen />
+        ) : tab === 'baby' ? (
+          <BabyScreen />
+        ) : tab === 'memories' ? (
+          <MemoriesScreen />
+        ) : tab === 'care' ? (
+          <CareScreen />
         ) : (
-          <SettingsScreen />
+          <MeScreen />
         )}
       </ScrollView>
       {k.family && (

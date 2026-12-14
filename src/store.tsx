@@ -28,7 +28,9 @@ interface State {
 interface Api extends State {
   me: Member | undefined;
   canLog: boolean;
-  createFamily(babyName: string, birth: string, name: string, label: string, color: string): Promise<void>;
+  createFamily(babyName: string, birth: string, sex: 'male' | 'female', name: string, label: string, color: string): Promise<void>;
+  updateMe(p: Partial<Member>): Promise<void>;
+  updateFamily(p: Partial<Family>): Promise<void>;
   joinFamily(code: string, name: string, label: string, color: string): Promise<void>;
   addEvent(e: Omit<Ev, 'id' | 'family_id' | 'member_id'>): Promise<Ev | undefined>;
   updateEvent(id: string, patch: Partial<Ev>): Promise<void>;
@@ -44,7 +46,8 @@ const Ctx = createContext<Api | null>(null);
 export const useKobbi = () => useContext(Ctx)!;
 
 const sortEv = (a: Ev[]) => [...a].sort((x, y) => y.started_at.localeCompare(x.started_at));
-const defaultSettings: Settings = { theme: 'oat', wakeToFeed: true, remindersOn: true };
+export const QUICK = ['nursing', 'bottle', 'pump', 'sleep', 'wet', 'dirty', 'supplement'];
+const defaultSettings: Settings = { theme: 'oat', wakeToFeed: true, remindersOn: true, stashOn: false, largeText: false, hidden: [], order: QUICK, emergency: '995' };
 
 export function KobbiProvider({ children }: { children: React.ReactNode }) {
   const [s, setS] = useState<State>({ ready: false, family: null, members: [], events: [], meId: null, settings: defaultSettings, error: null });
@@ -136,13 +139,13 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       clearError: () => patch({ error: null }),
       setSettings: (p) => patch((st) => ({ settings: { ...st.settings, ...p } })),
 
-      async createFamily(babyName, birth, name, label, color) {
+      async createFamily(babyName, birth, sex, name, label, color) {
         try {
           if (!sb) {
             const fid = uid();
             const mid = uid();
             patch({
-              family: { id: fid, baby_name: babyName, baby_birth: birth, invite_code: 'LOCAL' },
+              family: { id: fid, baby_name: babyName, baby_birth: birth, baby_sex: sex, invite_code: 'LOCAL' },
               members: [{ id: mid, family_id: fid, name, label, role: 'owner', on_duty: true, color }],
               events: [],
               meId: mid,
@@ -151,9 +154,30 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
           }
           const r = await sb.rpc('create_family', { p_baby_name: babyName, p_baby_birth: birth, p_name: name, p_label: label, p_color: color });
           if (r.error) throw r.error;
+          await sb.from('families').update({ baby_sex: sex }).eq('id', r.data as string);
           await loadFamily(r.data as string, (await sb.auth.getUser()).data.user!.id);
         } catch (e) {
           fail(e);
+        }
+      },
+
+      async updateMe(p) {
+        const st = ref.current;
+        if (!st.meId) return;
+        patch((cur) => ({ members: cur.members.map((m) => (m.id === st.meId ? { ...m, ...p } : m)) }));
+        if (sb) {
+          const r = await sb.from('members').update(p).eq('id', st.meId);
+          if (r.error) fail(r.error);
+        }
+      },
+
+      async updateFamily(p) {
+        const st = ref.current;
+        if (!st.family) return;
+        patch((cur) => ({ family: cur.family ? { ...cur.family, ...p } : cur.family }));
+        if (sb) {
+          const r = await sb.from('families').update(p).eq('id', st.family.id);
+          if (r.error) fail(r.error);
         }
       },
 
@@ -212,6 +236,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       async setDuty(on) {
         const st = ref.current;
         if (!st.meId) return;
+        if (st.members.find((m) => m.id === st.meId)?.role !== 'view') api.addEvent({ type: 'duty', subtype: on ? 'on' : 'off', started_at: new Date().toISOString() });
         patch((cur) => ({ members: cur.members.map((m) => (m.id === st.meId ? { ...m, on_duty: on } : m)) }));
         if (sb) {
           const r = await sb.from('members').update({ on_duty: on }).eq('id', st.meId);

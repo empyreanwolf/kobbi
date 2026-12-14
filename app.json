@@ -2,14 +2,18 @@
   "expo": {
     "name": "Kobbi",
     "slug": "kobbi",
-    "version": "1.0.1",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.inkmaginary.kobbi",
-      "buildNumber": "2"
+      "buildNumber": "3",
+      "infoPlist": {
+        "NSLocationWhenInUseUsageDescription": "Kobbi uses your location to show nearby pediatricians and urgent care.",
+        "NSPhotoLibraryUsageDescription": "Kobbi uses your photos for milestone portraits."
+      }
     },
     "android": {
       "adaptiveIcon": {
@@ -20,7 +24,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.inkmaginary.kobbi",
-      "versionCode": 2
+      "versionCode": 3
     },
     "web": {
       "favicon": "./assets/favicon.png"
@@ -32,7 +36,8 @@
         {
           "color": "#D9A46C"
         }
-      ]
+      ],
+      "expo-sharing"
     ]
   }
 }

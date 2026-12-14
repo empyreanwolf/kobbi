@@ -21,8 +21,9 @@ export function Card({ children, style }: { children: React.ReactNode; style?: S
 
 export function T({ children, sub, size = 15, bold, center, style }: { children: React.ReactNode; sub?: boolean; size?: number; bold?: boolean; center?: boolean; style?: any }) {
   const t = useTheme();
+  const big = useKobbi().settings.largeText;
   return (
-    <Text style={[{ color: sub ? t.sub : t.text, fontSize: size, fontWeight: bold ? '700' : '400', textAlign: center ? 'center' : 'left' }, style]}>
+    <Text style={[{ color: sub ? (big ? t.text : t.sub) : t.text, fontSize: big ? Math.round(size * 1.18) : size, fontWeight: bold ? '700' : '400', textAlign: center ? 'center' : 'left' }, style]}>
       {children}
     </Text>
   );

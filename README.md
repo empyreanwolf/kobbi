@@ -35,4 +35,8 @@ iOS needs an Apple Developer account ($99/yr): `npx eas-cli@latest build --platf
 - Not yet: QR invite, avatar wardrobe, quests/badges, affiliate links (rest of V1).
 
 ## Auto-update for testers (Windows PC)
-Double-click `tools/Start Kobbi.bat` (put it in an empty folder; it clones the repo into `app`). It clones/pulls this repo, starts Expo with a tunnel, and opens a minimised "Kobbi auto-update" window that runs `git pull` every 60 s. Phones connected through Expo Go reload automatically when new code lands. The version shows under the baby's name and in Settings — bump `src/version.ts` on every push.
+Double-click `tools/Start Kobbi.bat` (copy it next to the `kobbi` folder). It clones/pulls this repo, starts Expo with a tunnel, and opens a minimised "Kobbi auto-update" window that runs `git pull` every 60 s. Phones connected through Expo Go reload automatically when new code lands. The version shows under the baby's name and in Settings — bump `src/version.ts` on every push.
+
+## Build 3 (v1.1.0) — full design-doc pass
+Run `supabase/migration_002.sql` on existing Supabase projects (new projects: `schema.sql` already includes it).
+New: genderless avatar wardrobe, Cozy Quests + Building Bricks + nursery decor + weekly blooms, Memory Scrapbook badges, mood weather + affirmations + low-mood support card, parent sleep estimate (app-activity based, confirm/adjust), contextual tips, quick-button order/hide, large text, Stash Pantry + defrost timer + cheat sheet, WHO growth chart & percentiles, Doctor Visit PDF, Care tab (nearby clinics via Maps, emergency call, red-flag checklist, temperature log), Baby's Firsts, Milestone Photo Studio (frames + badge), Year-One collage, monthly birthday celebration.
