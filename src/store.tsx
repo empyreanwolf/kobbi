@@ -4,11 +4,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { Ev, Family, Member, Settings } from './types';
 
-const URL = process.env.EXPO_PUBLIC_SUPABASE_URL;
-const KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY;
-export const cloud = !!(URL && KEY);
+import { SUPABASE_URL as SB_URL, SUPABASE_KEY as SB_KEY } from './config';
+export const cloud = !!(SB_URL && SB_KEY);
 const sb: SupabaseClient | null = cloud
-  ? createClient(URL!, KEY!, { auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })
+  ? createClient(SB_URL, SB_KEY, { auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })
   : null;
 
 const LOCAL_KEY = 'kobbi:local:v1';
