@@ -60,18 +60,22 @@ jobs:
           SDK=$(node -p "require('expo/package.json').version.split('.')[0]")
           node -e "const f='app.json',j=require('./'+f);j.expo.runtimeVersion='exposdk:$SDK.0.0';delete j.expo.ios.runtimeVersion;delete j.expo.android.runtimeVersion;require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
           MSG=$(git log -1 --pretty=%s | head -c 120)
-          eas update --branch expo-go --message "$MSG" --non-interactive --json > /tmp/upd.json || { cat /tmp/upd.json; exit 1; }
+          eas update --channel expo-go --message "$MSG" --non-interactive --json > /tmp/upd.json || { cat /tmp/upd.json; exit 1; }
           cp /tmp/app.json.bak app.json
+          echo "Update JSON:"; jq -c '[.[] | {id, group, platform, runtimeVersion, branch}]' /tmp/upd.json
           GROUP=$(jq -r '.[0].group' /tmp/upd.json)
+          IOS=$(jq -r '.[] | select(.platform=="ios") | .id' /tmp/upd.json)
           RT=$(jq -r '.[0].runtimeVersion' /tmp/upd.json)
           PID=$(jq -r '.expo.extra.eas.projectId' app.json)
           OWNER=$(jq -r '.expo.owner' app.json)
-          echo "### Kobbi published for Expo Go" >> $GITHUB_STEP_SUMMARY
-          echo "- Runtime: $RT" >> $GITHUB_STEP_SUMMARY
-          echo "- Open in Expo Go: exps://u.expo.dev/update/$GROUP" >> $GITHUB_STEP_SUMMARY
-          echo "- Dashboard: https://expo.dev/accounts/$OWNER/projects/kobbi/updates/$GROUP" >> $GITHUB_STEP_SUMMARY
-          echo "EXPO_GO_LINK=exps://u.expo.dev/update/$GROUP"
-          echo "DASHBOARD=https://expo.dev/accounts/$OWNER/projects/kobbi/updates/$GROUP"
+          {
+            echo "### Kobbi published for Expo Go"
+            echo "- Runtime: $RT"
+            echo "- Always-latest link: exps://u.expo.dev/$PID?channel-name=expo-go&runtime-version=$RT"
+            echo "- This version: exps://u.expo.dev/$PID/group/$GROUP"
+            echo "- Dashboard: https://expo.dev/accounts/$OWNER/projects/kobbi/updates/$GROUP"
+          } | tee -a $GITHUB_STEP_SUMMARY
+
       - name: Build APK
         if: steps.tok.outputs.ok == 'true' && github.event_name == 'workflow_dispatch'
         env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
