@@ -6,7 +6,7 @@ import { Ev, Family, Member, Settings } from './types';
 
 import { SUPABASE_URL as SB_URL, SUPABASE_KEY as SB_KEY } from './config';
 export const cloud = !!(SB_URL && SB_KEY);
-const sb: SupabaseClient | null = cloud
+export const sb: SupabaseClient | null = cloud
   ? createClient(SB_URL, SB_KEY, { auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })
   : null;
 

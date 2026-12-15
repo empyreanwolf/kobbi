@@ -3,6 +3,7 @@ import { ActivityIndicator, Linking, Platform, View } from 'react-native';
 import * as Location from 'expo-location';
 import Svg, { Circle, Text as SText } from 'react-native-svg';
 import { Btn, Card, Chip, Row, T, useTheme } from './ui';
+import { sb } from './store';
 
 /* In-app "Care & Clinics" finder using free OpenStreetMap data (no API key).
  * Opening hours in OSM are community-entered: we show "Open 24/7" when tagged so, otherwise the posted hours. */
@@ -14,7 +15,15 @@ const KINDS: { k: Kind; label: string }[] = [
   { k: 'er', label: "🚑 Children's / A&E" },
 ];
 
-export interface Place { id: string; name: string; lat: number; lon: number; km: number; phone?: string; hours?: string; open24: boolean; kids: boolean }
+export interface Place { id: string; name: string; lat: number; lon: number; km: number; phone?: string; hours?: string; open24: boolean; kids: boolean; note?: string; verified?: boolean }
+
+/* Verified Singapore paediatric emergency & urgent care (checked against hospital websites, Dec 2026). */
+const SG_VERIFIED: (Omit<Place, 'km'> & { kinds: Kind[]; note: string })[] = [
+  { id: 'sg-kkh', name: "KK Women's and Children's Hospital — Children's Emergency", lat: 1.3106, lon: 103.8466, phone: '+6562255554', hours: '24 hours', open24: true, kids: true, kinds: ['er', 'h24', 'peds'], note: "100 Bukit Timah Road, Basement 1, Children's Tower" },
+  { id: 'sg-nuh', name: "National University Hospital — Children's Emergency", lat: 1.2937, lon: 103.7832, phone: '+6567725000', hours: '24 hours', open24: true, kids: true, kinds: ['er', 'h24', 'peds'], note: '5 Lower Kent Ridge Road, Main Building, Level 1' },
+  { id: 'sg-nuh-ucc', name: "NUH Children's Urgent Care Clinic @ Bukit Panjang", lat: 1.3800, lon: 103.7643, hours: 'Daily 2 PM – 8 PM', open24: false, kids: true, kinds: ['peds'], note: 'Junction 10, 1 Woodlands Road, #01-22 · walk-in, up to 18 years' },
+];
+const inSG = (lat: number, lon: number) => lat > 1.15 && lat < 1.48 && lon > 103.6 && lon < 104.1;
 
 const KIDS_RE = /child|kid|paed|pediat|baby|women.*child|kk /i;
 
@@ -35,34 +44,50 @@ function distKm(a: number, b: number, c: number, d: number) {
   return 2 * R * Math.asin(Math.sqrt(x));
 }
 
-export async function findPlaces(kind: Kind, lat: number, lon: number): Promise<Place[]> {
-  for (const r of [5000, 15000, 40000]) {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: 'data=' + encodeURIComponent(query(kind, lat, lon, r)),
+function toPlaces(elements: any[], lat: number, lon: number): Place[] {
+  const seen = new Set<string>();
+  const out: Place[] = [];
+  for (const e of elements) {
+    const t = e.tags ?? {};
+    const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon;
+    if (!t.name || la == null) continue;
+    const key = t.name.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({
+      id: `${e.type}${e.id}`, name: t.name, lat: la, lon: lo, km: distKm(lat, lon, la, lo),
+      phone: t.phone || t['contact:phone'], hours: t.opening_hours, open24: /24\/7/.test(t.opening_hours ?? ''),
+      kids: KIDS_RE.test(t.name) || /paediatric|pediatric/.test(t['healthcare:speciality'] ?? ''),
     });
-    if (!res.ok) throw new Error(`Map service busy (${res.status}). Try again in a minute.`);
-    const j = await res.json();
-    const seen = new Set<string>();
-    const out: Place[] = [];
-    for (const e of j.elements ?? []) {
-      const t = e.tags ?? {};
-      const la = e.lat ?? e.center?.lat, lo = e.lon ?? e.center?.lon;
-      if (!t.name || la == null) continue;
-      const key = t.name.toLowerCase();
-      if (seen.has(key)) continue;
-      seen.add(key);
-      out.push({
-        id: `${e.type}${e.id}`, name: t.name, lat: la, lon: lo, km: distKm(lat, lon, la, lo),
-        phone: t.phone || t['contact:phone'], hours: t.opening_hours, open24: /24\/7/.test(t.opening_hours ?? ''),
-        kids: KIDS_RE.test(t.name) || /paediatric|pediatric/.test(t['healthcare:speciality'] ?? ''),
-      });
-    }
-    out.sort((x, y) => (kind === 'er' && x.kids !== y.kids ? (x.kids ? -1 : 1) : x.km - y.km));
-    if (out.length >= 3 || r === 40000) return out.slice(0, 12);
   }
-  return [];
+  return out;
+}
+
+/** Returns verified local places plus live OpenStreetMap results (live part may fail when map servers are busy). */
+export async function findPlaces(kind: Kind, lat: number, lon: number): Promise<{ places: Place[]; liveError?: string }> {
+  const verified: Place[] = inSG(lat, lon)
+    ? SG_VERIFIED.filter((p) => p.kinds.includes(kind)).map(({ kinds, ...p }) => ({ ...p, verified: true, km: distKm(lat, lon, p.lat, p.lon) }))
+    : [];
+  let live: Place[] = [];
+  let liveError: string | undefined;
+  try {
+    if (sb) {
+      const call = sb.functions.invoke('places', { body: { kind, lat, lon } });
+      const timeout = new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 20000));
+      const { data, error } = await Promise.race([call, timeout]);
+      if (error) throw error;
+      live = toPlaces(data?.elements ?? [], lat, lon);
+    } else {
+      const res = await fetch('https://overpass-api.de/api/interpreter', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: 'data=' + encodeURIComponent(query(kind, lat, lon, 15000)) });
+      live = toPlaces((await res.json()).elements ?? [], lat, lon);
+    }
+  } catch {
+    liveError = 'Live map search is busy right now — showing verified places only. Try again later or use Maps search.';
+  }
+  const names = new Set(verified.map((v) => v.name.toLowerCase()));
+  const merged = [...verified, ...live.filter((p) => !names.has(p.name.toLowerCase()) && !verified.some((v) => distKm(v.lat, v.lon, p.lat, p.lon) < 0.15))];
+  merged.sort((x, y) => (x.verified !== y.verified && kind === 'er' ? (x.verified ? -1 : 1) : (kind === 'er' && x.kids !== y.kids ? (x.kids ? -1 : 1) : x.km - y.km)));
+  return { places: merged.slice(0, 12), liveError: live.length ? undefined : liveError };
 }
 
 const travel = (km: number) => {
@@ -119,7 +144,13 @@ export function ClinicFinder({ emergency }: { emergency: string }) {
         pos = { lat: g.coords.latitude, lon: g.coords.longitude };
         setMe(pos);
       }
-      setList(await findPlaces(k, pos.lat, pos.lon));
+      const quick = inSG(pos.lat, pos.lon)
+        ? SG_VERIFIED.filter((p) => p.kinds.includes(k)).map(({ kinds, ...p }) => ({ ...p, verified: true, km: distKm(pos!.lat, pos!.lon, p.lat, p.lon) }))
+        : [];
+      setList(quick); // verified places show instantly; live results follow
+      const r = await findPlaces(k, pos.lat, pos.lon);
+      setList(r.places);
+      if (r.liveError) setErr(r.liveError);
     } catch (e: any) {
       const m = e?.message ?? String(e);
       setErr(/fetch|network/i.test(m) ? "Couldn't reach the map service. Check your internet, or use the Maps search below." : m);
@@ -141,16 +172,17 @@ export function ClinicFinder({ emergency }: { emergency: string }) {
       <Row style={{ flexWrap: 'wrap' }}>
         {KINDS.map((x) => <Chip key={x.k} label={x.label} on={kind === x.k} onPress={() => run(x.k)} />)}
       </Row>
-      {busy && <ActivityIndicator color={t.accent} />}
+      {busy && <Row><ActivityIndicator color={t.accent} /><T sub size={12}>Searching more places nearby…</T></Row>}
       {err && <T sub size={13}>⚠️ {err}</T>}
       {kind && !busy && !err && list.length === 0 && <T sub size={13}>Nothing found nearby in the map data. Use the Maps search below.</T>}
       {me && list.length > 0 && <MiniMap me={me} places={list} size={240} />}
       {list.map((p, i) => (
         <View key={p.id} style={{ borderTopWidth: 1, borderColor: t.border, paddingTop: 10, gap: 4 }}>
           <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-            <T bold style={{ flex: 1 }}>{i + 1}. {p.name}{p.kids ? ' 👶' : ''}</T>
+            <T bold style={{ flex: 1 }}>{i + 1}. {p.name}{p.kids ? ' 👶' : ''}{p.verified ? ' ✅' : ''}</T>
             <T sub size={12}>{p.km < 1 ? `${Math.round(p.km * 1000)} m` : `${p.km.toFixed(1)} km`}</T>
           </Row>
+          {p.note ? <T sub size={12}>{p.note}</T> : null}
           <T sub size={12}>{travel(p.km)} · {p.open24 ? '🟢 Open 24/7' : p.hours ? `Hours: ${p.hours}` : 'Hours not listed — call ahead'}</T>
           <Row>
             {p.phone && <Btn kind="ghost" label="📞 Call" style={{ flex: 1, minHeight: 40 }} onPress={() => Linking.openURL(`tel:${p.phone!.replace(/\s/g, '')}`)} />}
@@ -162,7 +194,7 @@ export function ClinicFinder({ emergency }: { emergency: string }) {
         <Btn kind="ghost" label="Search Google Maps instead" onPress={() => Linking.openURL(`https://www.google.com/maps/search/${encodeURIComponent((kind === 'peds' ? 'pediatrician' : kind === 'h24' ? '24 hour clinic' : "children's emergency") + ' open now')}${me ? `/@${me.lat},${me.lon},14z` : ''}`)} />
       )}
       <Btn kind="danger" label={`📞 Emergency ${emergency}`} onPress={() => Linking.openURL(`tel:${emergency}`)} />
-      <T sub size={10}>Map data © OpenStreetMap contributors. Hours may be out of date — call ahead when you can.</T>
+      <T sub size={10}>✅ = checked against the hospital's website. Other results: map data © OpenStreetMap contributors; hours may be out of date — call ahead.</T>
     </Card>
   );
 }
