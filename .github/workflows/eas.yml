@@ -39,10 +39,11 @@ jobs:
         env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
         run: |
           if grep -q '"projectId"' app.json; then echo "Already linked"; exit 0; fi
-          RESP=$(curl -s https://api.expo.dev/graphql -H "Authorization: Bearer $EXPO_TOKEN" -H 'content-type: application/json' \
-            -d '{"query":"{ meActor { __typename ... on User { username accounts { name } } ... on SSOUser { username accounts { name } } } }"}')
-          echo "Accounts: $(echo "$RESP" | jq -c '.data.meActor.accounts')"
-          ORG=$(echo "$RESP" | jq -r '.data.meActor.accounts[].name' | grep -i "$EXPO_ORG_MATCH" | head -1)
+          Q='{"query":"{ meActor { accounts { name } } }"}'
+          RESP=$(curl -s https://api.expo.dev/graphql -H "Authorization: Bearer $EXPO_TOKEN" -H 'content-type: application/json' -d "$Q")
+          echo "API: $(echo "$RESP" | jq -c '{accounts: .data.meActor.accounts, errors: [.errors[]?.message]}')"
+          WHO=$(eas account:view 2>&1 || true); echo "$WHO"
+          ORG=$( { echo "$RESP" | jq -r '.data.meActor.accounts[]?.name' 2>/dev/null; echo "$WHO" | grep -oiE "[a-z0-9_-]*${EXPO_ORG_MATCH}[a-z0-9_-]*"; } | grep -i "$EXPO_ORG_MATCH" | head -1)
           if [ -z "$ORG" ]; then echo "::error::No Expo organization matching '$EXPO_ORG_MATCH' for this token"; exit 1; fi
           echo "Using organization: $ORG"
           node -e "const f='app.json',j=require('./'+f);j.expo.owner='$ORG';require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
