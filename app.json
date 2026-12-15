@@ -46,6 +46,15 @@
     ],
     "runtimeVersion": {
       "policy": "fingerprint"
+    },
+    "owner": "ardenva-interactive",
+    "extra": {
+      "eas": {
+        "projectId": "c80de3b6-c957-417b-acb7-a9bfdc449095"
+      }
+    },
+    "updates": {
+      "url": "https://u.expo.dev/c80de3b6-c957-417b-acb7-a9bfdc449095"
     }
   }
 }
