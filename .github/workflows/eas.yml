@@ -57,7 +57,8 @@ jobs:
         run: |
           # Expo Go can only load updates that have no custom runtimeVersion (they use the SDK version)
           cp app.json /tmp/app.json.bak
-          node -e "const f='app.json',j=require('./'+f);delete j.expo.runtimeVersion;require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+          SDK=$(node -p "require('expo/package.json').version.split('.')[0]")
+          node -e "const f='app.json',j=require('./'+f);j.expo.runtimeVersion='exposdk:$SDK.0.0';delete j.expo.ios.runtimeVersion;delete j.expo.android.runtimeVersion;require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
           MSG=$(git log -1 --pretty=%s | head -c 120)
           eas update --branch expo-go --message "$MSG" --non-interactive --json > /tmp/upd.json || { cat /tmp/upd.json; exit 1; }
           cp /tmp/app.json.bak app.json
