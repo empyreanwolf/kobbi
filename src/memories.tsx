@@ -73,7 +73,7 @@ async function shareView(ref: React.RefObject<any>) {
 }
 
 export function MemoriesScreen() {
-  const { family, events, addEvent, canLog } = useKobbi();
+  const { family, events, addEvent, updateEvent, canLog } = useKobbi();
   const t = useTheme();
   const { width } = useWindowDimensions();
   const [pick, setPick] = useState<string | null>(null);
@@ -117,7 +117,19 @@ export function MemoriesScreen() {
             <Btn label="Add" style={{ paddingHorizontal: 14 }} disabled={!custom.trim()} onPress={() => { addEvent({ type: 'milestone', subtype: custom.trim(), started_at: new Date().toISOString() }); setCustom(''); }} />
           </Row>
         )}
-        {firsts.map((e) => <T key={e.id} sub size={13}>⭐ {e.subtype} — {new Date(e.started_at).toLocaleDateString()}</T>)}
+        {firsts.map((e) => (
+          <Row key={e.id} style={{ justifyContent: 'space-between' }}>
+            {e.data?.uri ? <Image source={{ uri: e.data.uri }} style={{ width: 48, height: 48, borderRadius: 10 }} /> : <T size={28}>⭐</T>}
+            <View style={{ flex: 1 }}>
+              <T bold size={14}>{e.subtype}</T>
+              <T sub size={12}>{new Date(e.started_at).toLocaleDateString()}</T>
+            </View>
+            {canLog && <Btn kind="ghost" label={e.data?.uri ? 'Change photo' : '📷 Add photo'} style={{ minHeight: 36, paddingVertical: 4 }} onPress={async () => {
+              const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [1, 1] });
+              if (!r.canceled) updateEvent(e.id, { data: { ...(e.data ?? {}), uri: r.assets[0].uri } });
+            }} />}
+          </Row>
+        ))}
       </Card>
 
       <Card>

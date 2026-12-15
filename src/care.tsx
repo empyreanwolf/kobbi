@@ -5,6 +5,7 @@ import { useKobbi } from './store';
 import { Btn, Card, Chip, Row, T, useTheme } from './ui';
 import { contextualTips, lowStreak } from './wellbeing';
 import { shareDoctorPdf, shortCareText } from './export';
+import { ClinicFinder } from './clinics';
 import { fmtTime } from './reminders';
 
 export const RED_FLAGS = [
@@ -57,15 +58,8 @@ export function CareScreen() {
     <View style={{ gap: 14 }}>
       <T size={24} bold>Care & clinics</T>
 
-      <Card>
-        <T sub size={12} bold>NEARBY CARE</T>
-        {PLACES.map((p) => <Btn key={p.q} big label={p.label} onPress={() => openMap(p.q)} />)}
-        {locErr && <T sub size={12}>{locErr}</T>}
-        <Row>
-          <Btn kind="danger" label={`📞 Emergency ${settings.emergency}`} style={{ flex: 1 }} onPress={() => Linking.openURL(`tel:${settings.emergency}`)} />
-          <Btn kind="ghost" label="Share baby summary" style={{ flex: 1 }} onPress={() => Share.share({ message: shortCareText(family, events) })} />
-        </Row>
-      </Card>
+      <ClinicFinder emergency={settings.emergency} />
+      <Btn kind="ghost" label="Share baby summary (feeds, diapers, temps)" onPress={() => Share.share({ message: shortCareText(family, events) })} />
 
       <Card>
         <T sub size={12} bold>RED-FLAG CHECKLIST</T>

@@ -43,7 +43,7 @@ function Shell() {
         ) : !k.family ? (
           <Onboarding />
         ) : tab === 'home' ? (
-          <Home open={setSheet} />
+          <Home open={setSheet} go={(x) => setTab(x as Tab)} />
         ) : tab === 'timeline' ? (
           <Timeline />
         ) : tab === 'baby' ? (
@@ -59,7 +59,7 @@ function Shell() {
       {k.family && (
         <SafeAreaView edges={['bottom']} style={{ backgroundColor: t.card, borderTopWidth: 1, borderColor: t.border }}>
           <View style={{ flexDirection: 'row' }}>
-            {TABS.map(([key, icon, label]) => (
+            {TABS.filter(([key]) => !k.settings.hiddenModules.includes(`tab:${key}`)).map(([key, icon, label]) => (
               <Pressable key={key} onPress={() => setTab(key)} style={{ flex: 1, alignItems: 'center', paddingVertical: 10 }}>
                 <Text style={{ fontSize: 20, opacity: tab === key ? 1 : 0.5 }}>{icon}</Text>
                 <Text style={{ fontSize: 11, color: tab === key ? t.text : t.sub, fontWeight: tab === key ? '700' : '400' }}>{label}</Text>

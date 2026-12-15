@@ -45,8 +45,8 @@ const Ctx = createContext<Api | null>(null);
 export const useKobbi = () => useContext(Ctx)!;
 
 const sortEv = (a: Ev[]) => [...a].sort((x, y) => y.started_at.localeCompare(x.started_at));
-export const QUICK = ['nursing', 'bottle', 'pump', 'sleep', 'wet', 'dirty', 'supplement'];
-const defaultSettings: Settings = { theme: 'oat', wakeToFeed: true, remindersOn: true, stashOn: false, largeText: false, hidden: [], order: QUICK, emergency: '995' };
+export const QUICK = ['nursing', 'bottle', 'pump', 'sleep', 'wet', 'dirty', 'both', 'supplement'];
+const defaultSettings: Settings = { theme: 'oat', wakeToFeed: true, remindersOn: true, stashOn: false, largeText: false, hidden: [], order: QUICK, emergency: '995', hiddenModules: [] };
 
 export function KobbiProvider({ children }: { children: React.ReactNode }) {
   const [s, setS] = useState<State>({ ready: false, family: null, members: [], events: [], meId: null, settings: defaultSettings, error: null });

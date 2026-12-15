@@ -74,7 +74,12 @@ export function predict(evs: Ev[], birth: string, babyName: string, wakeToFeed: 
   // Pump: 3h after last pump (only if family pumps)
   const lp = last(evs, 'pump');
   if (lp) {
-    out.push({ key: 'pump', at: new Date(lp.started_at).getTime() + 3 * H, title: 'Pump reminder 💧', body: 'About 3 hours since the last session.' });
+    // newborn weeks: closer sessions; a smaller-than-usual output shortens the gap a little
+    let gap = (days < 42 ? 2.5 : 3) * H;
+    const recent = evs.filter((e) => e.type === 'pump' && e.ml).slice(1, 6);
+    const avg = recent.length ? recent.reduce((a, e) => a + (e.ml ?? 0), 0) / recent.length : 0;
+    if (avg && lp.ml && lp.ml < avg * 0.7) gap *= 0.85;
+    out.push({ key: 'pump', at: new Date(lp.started_at).getTime() + gap, title: 'Pump reminder 💧', body: `About ${(gap / H).toFixed(1).replace('.0', '')} hours since the last session — time to pump to keep comfortable.` });
   }
   return out.sort((a, b) => a.at - b.at);
 }

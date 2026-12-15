@@ -53,7 +53,8 @@ export function bricks(evs: Ev[], members: Member[]) {
     if (e.type === 'mood') tag = 'mood';
     else if (e.type === 'quest') tag = e.subtype ?? 'q';
     else if (e.type === 'duty') tag = 'baton';
-    else if (e.type === 'supplement' && e.subtype !== 'Water' && !['Vitamin D drops', 'Probiotic', 'Baby meds'].includes(e.subtype ?? '')) tag = 'vitamins';
+    else if (e.type === 'supplement' && ['Postnatal multi', 'Iron', 'Lecithin'].includes(e.subtype ?? '')) tag = 'vitamins';
+    else if (e.type === 'supplement' && e.subtype === 'Water') tag = 'water';
     if (!tag) continue;
     if (!days.has(k)) days.set(k, new Set());
     days.get(k)!.add(tag);
@@ -121,6 +122,15 @@ export function badges(evs: Ev[], meId: string | null): Badge[] {
     { key: 'f100', icon: '💯', name: 'First 100 Feeds', desc: '100 feeds logged', earned: feeds >= 100 },
     { key: 'f500', icon: '🏆', name: '500 Feeds', desc: '500 feeds logged', earned: feeds >= 500 },
   ];
+}
+
+/** "As heavy as…" from the latest logged weight (kg). */
+export function weightLine(kg: number) {
+  const items: [number, string][] = [
+    [9, 'a big watermelon 🍉'], [6.5, 'a pumpkin 🎃'], [4.5, 'a bowling ball 🎳'], [3.5, 'a honeydew melon 🍈'],
+    [2.5, 'a bag of rice 🍚'], [1.5, 'a pineapple 🍍'], [0, 'a coconut 🥥'],
+  ];
+  return `${kg} kg — as heavy as ${items.find(([w]) => kg >= w)![1]}`;
 }
 
 /** Cumulative milk since birth, with cozy comparisons. */

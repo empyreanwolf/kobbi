@@ -9,7 +9,8 @@ import { SheetKind } from './sheets';
 import { AvatarCfg, Ev, Member, ThemeKey } from './types';
 import { BUILD } from './version';
 import { Baby, defaultAvatar, FACIALS, HAIR_COLORS, HAIRS, OUTFIT_COLORS, OUTFITS, Person, SKINS } from './avatar';
-import { badges, blooms, bricks, DECOR, milkJourney, todaysQuests } from './game';
+import { badges, blooms, bricks, DECOR, milkJourney, todaysQuests, weightLine } from './game';
+import { BubblesCard } from './bubbles';
 import { affirmation, contextualTips, estimateLastNight, lowStreak, MOODS } from './wellbeing';
 import { isMonthBirthday, monthAge } from './memories';
 import { GrowthCard } from './growth';
@@ -93,7 +94,7 @@ const babyAge = (birth: string) => {
   return `${monthAge(birth)} months`;
 };
 
-const QUICK_LABEL: Record<string, string> = { nursing: '🤱 Nursing', bottle: '🍼 Bottle', pump: '💧 Pump', sleep: '🌙 Sleep', wet: '💦 Wet', dirty: '💩 Dirty', supplement: '☀️ Drops & vitamins' };
+const QUICK_LABEL: Record<string, string> = { nursing: '🤱 Nursing', bottle: '🍼 Bottle', pump: '💧 Pump', sleep: '🌙 Sleep', wet: '💦 Wet', dirty: '💩 Dirty', both: '💦💩 Both', supplement: '☀️ Drops & vitamins' };
 
 function MorningCard() {
   const k = useKobbi();
@@ -163,7 +164,7 @@ function QuestsCard() {
   );
 }
 
-export function Home({ open }: { open: (k: SheetKind) => void }) {
+export function Home({ open, go }: { open: (k: SheetKind) => void; go: (tab: string) => void }) {
   useTick(30_000);
   const k = useKobbi();
   const t = useTheme();
@@ -193,6 +194,8 @@ export function Home({ open }: { open: (k: SheetKind) => void }) {
   const mlBy = (st: string) => todays.filter((e) => e.type === 'feed' && e.subtype === st).reduce((a, e) => a + (e.ml ?? 0), 0);
   const sleepMs = todays.filter((e) => e.type === 'sleep').reduce((a, e) => a + ((e.ended_at ? new Date(e.ended_at).getTime() : Date.now()) - new Date(e.started_at).getTime()), 0);
   const j = milkJourney(events);
+  const show = (m: string) => !settings.hiddenModules.includes(m);
+  const lastW = events.find((e) => e.type === 'growth' && e.data?.weight);
 
   const act: Record<string, () => void> = {
     nursing: () => open('nursing'),
@@ -201,6 +204,7 @@ export function Home({ open }: { open: (k: SheetKind) => void }) {
     sleep: () => (sleeping ? k.updateEvent(sleeping.id, { ended_at: now }) : k.addEvent({ type: 'sleep', started_at: now })),
     wet: () => k.addEvent({ type: 'diaper', subtype: 'wet', started_at: now }),
     dirty: () => k.addEvent({ type: 'diaper', subtype: 'dirty', started_at: now }),
+    both: () => k.addEvent({ type: 'diaper', subtype: 'both', started_at: now }),
     supplement: () => open('supplement'),
   };
   const order = [...settings.order.filter((x) => QUICK.includes(x)), ...QUICK.filter((x) => !settings.order.includes(x))].filter((x) => !settings.hidden.includes(x));
@@ -223,7 +227,13 @@ export function Home({ open }: { open: (k: SheetKind) => void }) {
           <T sub size={12} bold>THE NURSERY</T>
           <T sub size={12}>🧱 {b}  ·  🌸 {bl.total}</T>
         </Row>
-        {celebrate && <T center size={18}>🎈🎂 Happy {monthAge(family.baby_birth)}-month birthday! 🎂🎈</T>}
+        {celebrate && (
+          <View style={{ alignItems: 'center', gap: 6 }}>
+            <T center size={34}>🎈🎉🎂🎉🎈</T>
+            <T center bold size={18}>Happy {monthAge(family.baby_birth)}-month birthday, {family.baby_name}!</T>
+            <Btn label="📸 Capture the moment" onPress={() => go('memories')} />
+          </View>
+        )}
         <Row style={{ justifyContent: 'space-around', alignItems: 'flex-end', flexWrap: 'wrap' }}>
           {members.map((m, i) => (
             <View key={m.id} style={{ alignItems: 'center' }}>
@@ -273,16 +283,18 @@ export function Home({ open }: { open: (k: SheetKind) => void }) {
         <Card><T sub>You have view-only access.</T></Card>
       )}
 
-      <MorningCard />
+      {show('morning') && <MorningCard />}
 
-      {tips[0] && (
+      {show('bubbles') && <BubblesCard compact />}
+
+      {show('tips') && tips[0] && (
         <Card>
           <T bold>{tips[0].icon} {tips[0].title}</T>
           <T sub size={13}>{tips[0].body}</T>
         </Card>
       )}
 
-      <Card>
+      {show('coming') && <Card>
         <T sub size={12} bold>COMING UP</T>
         {preds.length === 0 && <T sub>Log a feed or sleep to start smart reminders.</T>}
         {preds.map((p) => (
@@ -291,23 +303,24 @@ export function Home({ open }: { open: (k: SheetKind) => void }) {
             <T sub>{fmtTime(new Date(p.at).toISOString())} · {fmtRel(p.at)}{p.suppressed ? ` (quiet: ${p.suppressed})` : ''}</T>
           </Row>
         ))}
-      </Card>
+      </Card>}
 
-      <QuestsCard />
+      {show('quests') && <QuestsCard />}
 
-      <Card>
+      {show('today') && <Card>
         <T sub size={12} bold>TODAY</T>
         <Row style={{ justifyContent: 'space-between' }}><T>Feeds</T><T bold>{todays.filter((e) => e.type === 'feed').length}</T></Row>
         <Row style={{ justifyContent: 'space-between' }}><T>Formula · Breast milk · Combo</T><T bold>{mlBy('formula')} · {mlBy('ebm')} · {mlBy('combo')} ml</T></Row>
         <Row style={{ justifyContent: 'space-between' }}><T>Pumped</T><T bold>{todays.filter((e) => e.type === 'pump').reduce((a, e) => a + (e.ml ?? 0), 0)} ml</T></Row>
         <Row style={{ justifyContent: 'space-between' }}><T>Sleep</T><T bold>{fmtDur(sleepMs)}</T></Row>
-        <Row style={{ justifyContent: 'space-between' }}><T>Diapers (wet / dirty)</T><T bold>{todays.filter((e) => e.subtype === 'wet').length} / {todays.filter((e) => e.subtype === 'dirty').length}</T></Row>
-      </Card>
+        <Row style={{ justifyContent: 'space-between' }}><T>Diapers (wet / dirty)</T><T bold>{todays.filter((e) => e.type === 'diaper' && e.subtype !== 'dirty').length} / {todays.filter((e) => e.type === 'diaper' && e.subtype !== 'wet').length}</T></Row>
+      </Card>}
 
-      {j.total > 0 && (
+      {show('journey') && (j.total > 0 || lastW) && (
         <Card>
           <T sub size={12} bold>BABY'S JOURNEY</T>
-          <T>{family.baby_name} has had {(j.total / 1000).toFixed(1)} L of milk — {j.line}</T>
+          {j.total > 0 && <T>{family.baby_name} has had {(j.total / 1000).toFixed(1)} L of milk — {j.line}</T>}
+          {lastW && <T>{family.baby_name} is {weightLine(Number(lastW.data.weight))}</T>}
         </Card>
       )}
     </View>
@@ -330,6 +343,7 @@ export function BabyScreen() {
         <Row style={{ justifyContent: 'space-between' }}><T>Nursing (weighed feeds)</T><T bold>{(j.by.nursing / 1000).toFixed(2)} L</T></Row>
         <Row style={{ justifyContent: 'space-between' }}><T bold>Total</T><T bold>{(j.total / 1000).toFixed(2)} L</T></Row>
         {j.total > 0 && <T sub>That's {j.line}</T>}
+        {(() => { const w = events.find((e) => e.type === 'growth' && e.data?.weight); return w ? <T bold>⚖️ {family.baby_name} is {weightLine(Number(w.data.weight))}</T> : null; })()}
       </Card>
       <GrowthCard />
       {settings.stashOn ? <StashCard /> : <Card><T sub size={13}>🧊 Stash Pantry is hidden. Turn it on in Me → Settings if you'd like to track fridge & freezer milk.</T></Card>}
@@ -492,6 +506,12 @@ export function FamilyScreen() {
   );
 }
 
+export const MODULES: [string, string][] = [
+  ['bubbles', "Today's bubbles (drops & vitamins)"], ['morning', 'Morning check-in (sleep & mood)'], ['tips', 'Right-now tips'],
+  ['coming', 'Coming up (reminders)'], ['quests', 'Cozy quests'], ['today', 'Today totals'], ['journey', "Baby's journey"],
+  ['tab:baby', 'Baby tab'], ['tab:memories', 'Memories tab'], ['tab:care', 'Care tab'],
+];
+
 export function SettingsScreen() {
   const { settings, setSettings, resetLocal } = useKobbi();
   const t = useTheme();
@@ -526,6 +546,15 @@ export function SettingsScreen() {
             <Btn kind="ghost" label="↑" style={{ minHeight: 36, paddingVertical: 4 }} onPress={() => move(k, -1)} />
             <Btn kind="ghost" label="↓" style={{ minHeight: 36, paddingVertical: 4 }} onPress={() => move(k, 1)} />
             <Switch value={!settings.hidden.includes(k)} onValueChange={(v) => setSettings({ hidden: v ? settings.hidden.filter((x) => x !== k) : [...settings.hidden, k] })} />
+          </Row>
+        ))}
+      </Card>
+      <Card>
+        <T sub size={12} bold>SHOW ON MY SCREEN</T>
+        {MODULES.map(([k, label]) => (
+          <Row key={k} style={{ justifyContent: 'space-between' }}>
+            <T style={{ flex: 1 }}>{label}</T>
+            <Switch value={!settings.hiddenModules.includes(k)} onValueChange={(v) => setSettings({ hiddenModules: v ? settings.hiddenModules.filter((x) => x !== k) : [...settings.hiddenModules, k] })} />
           </Row>
         ))}
       </Card>

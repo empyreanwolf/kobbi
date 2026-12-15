@@ -5,6 +5,7 @@ import { Btn, Chip, MlPicker, Row, T, useTheme, useTick, WhenPicker } from './ui
 import { fmtDur, fmtTime } from './reminders';
 import { cancelNudge, nudgeIn } from './notify';
 import { ThawedBanner } from './stash';
+import { BubblesCard } from './bubbles';
 
 export type SheetKind = 'nursing' | 'bottle' | 'pump' | 'supplement' | null;
 
@@ -140,37 +141,10 @@ function PumpSheet({ onClose }: { onClose: () => void }) {
   );
 }
 
-export const SUPPLEMENTS = [
-  { k: 'Vitamin D drops', who: 'Baby', icon: '☀️' },
-  { k: 'Probiotic', who: 'Baby', icon: '🦠' },
-  { k: 'Baby meds', who: 'Baby', icon: '💊' },
-  { k: 'Postnatal multi', who: 'Parent', icon: '🌿' },
-  { k: 'Iron', who: 'Parent', icon: '🩸' },
-  { k: 'Lecithin', who: 'Parent', icon: '🌻' },
-  { k: 'Water', who: 'Parent', icon: '💧' },
-];
-
 function SupplementSheet({ onClose }: { onClose: () => void }) {
-  const { addEvent, events, members } = useKobbi();
-  const today = new Date().toDateString();
-  const taken = (k: string) => events.find((e) => e.type === 'supplement' && e.subtype === k && new Date(e.started_at).toDateString() === today);
   return (
-    <Sheet title="Supplements & drops" onClose={onClose}>
-      <T sub>Synced for everyone — a ✓ means someone already gave it today.</T>
-      {SUPPLEMENTS.map((x) => {
-        const d = taken(x.k);
-        const by = d && members.find((m) => m.id === d.member_id)?.label;
-        return (
-          <Row key={x.k} style={{ justifyContent: 'space-between' }}>
-            <T size={16}>{x.icon} {x.k} <T sub size={12}>· {x.who}</T></T>
-            {d && x.k !== 'Water' ? (
-              <T sub>✓ {by ?? ''} {fmtTime(d.started_at)}</T>
-            ) : (
-              <Btn label={x.k === 'Water' ? '+1 glass' : 'Given'} onPress={() => addEvent({ type: 'supplement', subtype: x.k, started_at: new Date().toISOString() })} style={{ minHeight: 40, paddingVertical: 8 }} />
-            )}
-          </Row>
-        );
-      })}
+    <Sheet title="Drops, vitamins & drinks" onClose={onClose}>
+      <BubblesCard />
     </Sheet>
   );
 }

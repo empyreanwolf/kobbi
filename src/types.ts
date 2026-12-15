@@ -56,6 +56,7 @@ export interface Settings {
   hidden: string[]; // quick actions hidden by this user
   order: string[]; // quick action order
   emergency: string; // local emergency number
+  hiddenModules: string[]; // tabs/cards this user hid
 }
 
 export type ThemeKey = 'oat' | 'sage' | 'lavender' | 'sky' | 'amber';
