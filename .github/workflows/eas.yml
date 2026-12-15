@@ -1,6 +1,6 @@
-# Cloud: needs repo secret EXPO_TOKEN (expo.dev -> Account settings -> Access tokens).
-# push to main  -> publish an over-the-air update to installed preview apps (no PC needed)
-# manual run    -> build an installable Android APK (and iOS once an Apple account is added)
+# Cloud: needs repo secret EXPO_TOKEN.
+# push to main -> publish an Expo Go update to the "expo-go" branch (testers in the Expo org open it in Expo Go, no PC needed)
+# manual run   -> build an installable Android APK (preview profile)
 name: Expo cloud
 on:
   push:
@@ -12,10 +12,13 @@ on:
         type: choice
         options: [android, ios, all]
         default: android
+env:
+  EXPO_ORG_MATCH: ardenva
 jobs:
   eas:
     runs-on: ubuntu-latest
-    if: ${{ github.repository == 'empyreanwolf/kobbi' }}
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -23,26 +26,51 @@ jobs:
       - name: Check token
         id: tok
         run: echo "ok=${{ secrets.EXPO_TOKEN != '' }}" >> "$GITHUB_OUTPUT"
+      - name: No token yet
+        if: steps.tok.outputs.ok != 'true'
+        run: echo "::warning::Add EXPO_TOKEN secret to enable Expo cloud updates."
       - uses: expo/expo-github-action@v8
         if: steps.tok.outputs.ok == 'true'
         with: { eas-version: latest, token: '${{ secrets.EXPO_TOKEN }}' }
       - run: npm ci
         if: steps.tok.outputs.ok == 'true'
-      - name: Link Expo project (first run only)
+      - name: Link Expo project to organization (first run only)
         if: steps.tok.outputs.ok == 'true'
+        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
         run: |
-          if ! grep -q '"projectId"' app.json; then
-            eas init --non-interactive --force
-            node -e "const f='app.json',j=require('./'+f),id=j.expo.extra.eas.projectId;j.expo.updates={url:'https://u.expo.dev/'+id};require('fs').writeFileSync(f,JSON.stringify(j,null,2))"
-            git config user.name "kobbi-bot"; git config user.email "kobbi-bot@users.noreply.github.com"
-            git add app.json eas.json && git commit -m "Link Expo project [skip ci]" && git push
-          fi
+          if grep -q '"projectId"' app.json; then echo "Already linked"; exit 0; fi
+          RESP=$(curl -s https://api.expo.dev/graphql -H "Authorization: Bearer $EXPO_TOKEN" -H 'content-type: application/json' \
+            -d '{"query":"{ meActor { __typename ... on User { username accounts { name } } ... on SSOUser { username accounts { name } } } }"}')
+          echo "Accounts: $(echo "$RESP" | jq -c '.data.meActor.accounts')"
+          ORG=$(echo "$RESP" | jq -r '.data.meActor.accounts[].name' | grep -i "$EXPO_ORG_MATCH" | head -1)
+          if [ -z "$ORG" ]; then echo "::error::No Expo organization matching '$EXPO_ORG_MATCH' for this token"; exit 1; fi
+          echo "Using organization: $ORG"
+          node -e "const f='app.json',j=require('./'+f);j.expo.owner='$ORG';require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+          eas init --non-interactive --force
+          node -e "const f='app.json',j=require('./'+f),id=j.expo.extra.eas.projectId;j.expo.updates={url:'https://u.expo.dev/'+id};require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+          git config user.name "kobbi-bot"; git config user.email "kobbi-bot@users.noreply.github.com"
+          git add app.json && git commit -m "Link Expo project to $ORG [skip ci]" && git push
+      - name: Publish update for Expo Go
+        if: steps.tok.outputs.ok == 'true' && github.event_name == 'push'
+        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
+        run: |
+          # Expo Go can only load updates that have no custom runtimeVersion (they use the SDK version)
+          cp app.json /tmp/app.json.bak
+          node -e "const f='app.json',j=require('./'+f);delete j.expo.runtimeVersion;require('fs').writeFileSync(f,JSON.stringify(j,null,2)+'\n')"
+          MSG=$(git log -1 --pretty=%s | head -c 120)
+          eas update --branch expo-go --message "$MSG" --non-interactive --json > /tmp/upd.json || { cat /tmp/upd.json; exit 1; }
+          cp /tmp/app.json.bak app.json
+          GROUP=$(jq -r '.[0].group' /tmp/upd.json)
+          RT=$(jq -r '.[0].runtimeVersion' /tmp/upd.json)
+          PID=$(jq -r '.expo.extra.eas.projectId' app.json)
+          OWNER=$(jq -r '.expo.owner' app.json)
+          echo "### Kobbi published for Expo Go" >> $GITHUB_STEP_SUMMARY
+          echo "- Runtime: $RT" >> $GITHUB_STEP_SUMMARY
+          echo "- Open in Expo Go: exps://u.expo.dev/update/$GROUP" >> $GITHUB_STEP_SUMMARY
+          echo "- Dashboard: https://expo.dev/accounts/$OWNER/projects/kobbi/updates/$GROUP" >> $GITHUB_STEP_SUMMARY
+          echo "EXPO_GO_LINK=exps://u.expo.dev/update/$GROUP"
+          echo "DASHBOARD=https://expo.dev/accounts/$OWNER/projects/kobbi/updates/$GROUP"
       - name: Build APK
         if: steps.tok.outputs.ok == 'true' && github.event_name == 'workflow_dispatch'
+        env: { EXPO_TOKEN: '${{ secrets.EXPO_TOKEN }}' }
         run: eas build --platform ${{ inputs.platform }} --profile preview --non-interactive --no-wait
-      - name: Publish OTA update
-        if: steps.tok.outputs.ok == 'true' && github.event_name == 'push'
-        run: eas update --branch preview --message "${{ github.event.head_commit.message }}" --non-interactive
-      - name: No token yet
-        if: steps.tok.outputs.ok != 'true'
-        run: echo "Add EXPO_TOKEN secret to enable cloud builds/updates."
