@@ -1,12 +1,11 @@
 import React, { useState } from 'react';
 import { Linking, Share, View } from 'react-native';
-import * as Location from 'expo-location';
 import { useKobbi } from './store';
 import { Btn, Card, Chip, Row, T, useTheme } from './ui';
 import { contextualTips, lowStreak } from './wellbeing';
 import { shareDoctorPdf, shortCareText } from './export';
 import { ClinicFinder } from './clinics';
-import { fmtTime } from './reminders';
+import { ageDays, fmtTime } from './reminders';
 
 export const RED_FLAGS = [
   'Under 3 months old with a temperature of 38 °C (100.4 °F) or higher',
@@ -18,12 +17,6 @@ export const RED_FLAGS = [
   'Skin or eyes getting more yellow, especially in the first weeks',
 ];
 
-const PLACES = [
-  { q: 'pediatrician', label: '👩‍⚕️ Pediatricians' },
-  { q: '24 hour clinic', label: '🕐 24-hour clinics' },
-  { q: "children's emergency", label: "🚑 Children's emergency" },
-];
-
 /* Verified local postpartum resources go here before launch (see doubts list). */
 export const SUPPORT_RESOURCES: { name: string; phone?: string; url?: string }[] = [];
 
@@ -33,25 +26,18 @@ export function CareScreen() {
   const { family, events, settings, canLog, addEvent, meId } = k;
   const [temp, setTemp] = useState(37.0);
   const [checked, setChecked] = useState<number[]>([]);
-  const [locErr, setLocErr] = useState<string | null>(null);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
   if (!family) return null;
+  const ageD = ageDays(family.baby_birth);
   const tips = contextualTips(events, family.baby_birth);
   const low = lowStreak(events, meId);
   const lastTemp = events.find((e) => e.type === 'temp');
 
-  const openMap = async (q: string) => {
-    setLocErr(null);
-    let at = '';
-    try {
-      const p = await Location.requestForegroundPermissionsAsync();
-      if (p.granted) {
-        const pos = await Location.getCurrentPositionAsync({ accuracy: Location.Accuracy.Balanced });
-        at = `/@${pos.coords.latitude},${pos.coords.longitude},14z`;
-      } else setLocErr('Location is off — showing results near your general area.');
-    } catch {
-      setLocErr('Could not get your location — showing general results.');
-    }
-    Linking.openURL(`https://www.google.com/maps/search/${encodeURIComponent(q + ' open now')}${at}`);
+  const fever = lastTemp && Date.now() - new Date(lastTemp.started_at).getTime() < 12 * 3600_000 && Number(lastTemp.data?.c) >= 38;
+  const logTemp = async () => {
+    if (savedAt && Date.now() - savedAt < 3000) return; // double-tap guard
+    setSavedAt(Date.now());
+    await addEvent({ type: 'temp', started_at: new Date().toISOString(), data: { c: temp } });
   };
 
   return (
@@ -72,8 +58,9 @@ export function CareScreen() {
         ))}
         {checked.length > 0 && (
           <Card style={{ borderColor: '#C0563F', borderWidth: 2 }}>
-            <T bold>Please contact a doctor now.</T>
-            <Btn kind="danger" label={`Call ${settings.emergency}`} onPress={() => Linking.openURL(`tel:${settings.emergency}`)} />
+            <T bold>Please get your baby seen by a doctor now.</T>
+            <T sub size={13}>Go to a children's emergency (list at the top of this page) or call your doctor. If your baby is struggling to breathe, can't be woken, or has a seizure, call {settings.emergency}.</T>
+            <Btn kind="danger" label={`📞 Call ${settings.emergency} (emergency)`} onPress={() => Linking.openURL(`tel:${settings.emergency}`)} />
           </Card>
         )}
       </Card>
@@ -82,12 +69,20 @@ export function CareScreen() {
         <Card>
           <T sub size={12} bold>TEMPERATURE</T>
           <Row style={{ justifyContent: 'center' }}>
-            <Btn kind="ghost" label="−0.1" onPress={() => setTemp(Math.round((temp - 0.1) * 10) / 10)} />
+            <Btn kind="ghost" label="−0.1" onPress={() => setTemp(Math.max(34, Math.round((temp - 0.1) * 10) / 10))} />
             <T size={30} bold>{temp.toFixed(1)} °C</T>
-            <Btn kind="ghost" label="+0.1" onPress={() => setTemp(Math.round((temp + 0.1) * 10) / 10)} />
+            <Btn kind="ghost" label="+0.1" onPress={() => setTemp(Math.min(43, Math.round((temp + 0.1) * 10) / 10))} />
           </Row>
-          <Btn label="Log temperature" onPress={() => addEvent({ type: 'temp', started_at: new Date().toISOString(), data: { c: temp } })} />
+          <Btn label={savedAt && Date.now() - savedAt < 3000 ? '✓ Logged' : 'Log temperature'} onPress={logTemp} />
           {lastTemp && <T sub size={12}>Last: {lastTemp.data?.c} °C at {fmtTime(lastTemp.started_at)}</T>}
+          {fever && (
+            <Card style={{ borderColor: '#C0563F', borderWidth: 2 }}>
+              <T bold>🌡️ {lastTemp!.data?.c} °C is a fever.</T>
+              <T sub size={13}>{ageD < 90
+                ? `${family.baby_name} is under 3 months old — a fever this young needs a doctor's check right away. Go to a children's emergency now.`
+                : 'Watch for the red flags below. See a doctor if the fever lasts, your baby seems very unwell, or you are worried.'}</T>
+            </Card>
+          )}
         </Card>
       )}
 

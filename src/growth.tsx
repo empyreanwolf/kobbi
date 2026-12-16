@@ -77,6 +77,22 @@ export function GrowthChart({ metric, sex, birth, evs, width }: { metric: Metric
   );
 }
 
+/** Local "YYYY-MM-DD HH:MM" (not UTC). */
+const pad = (n: number) => String(n).padStart(2, '0');
+const localStamp = (d = new Date()) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+/** Parse a measurement and catch the common unit slips (grams typed as kg, mm as cm). */
+function parseMeasure(raw: string, kind: 'weight' | 'length' | 'head'): { v?: number; err?: string } {
+  if (!raw.trim()) return {};
+  let v = Number(raw.replace(',', '.').replace(/[^\d.]/g, ''));
+  if (!isFinite(v) || v <= 0) return { err: `Check the ${kind} — it doesn't look like a number.` };
+  if (kind === 'weight' && v > 100) v = v / 1000; // 4250 g → 4.25 kg
+  if ((kind === 'length' || kind === 'head') && v > 200) v = v / 10; // mm → cm
+  const [lo, hi] = kind === 'weight' ? [0.4, 30] : kind === 'length' ? [25, 130] : [20, 60];
+  if (v < lo || v > hi) return { err: `${kind === 'weight' ? 'Weight' : kind === 'length' ? 'Length' : 'Head'} of ${v} ${kind === 'weight' ? 'kg' : 'cm'} looks unusual — please check the units.` };
+  return { v: Math.round(v * 100) / 100 };
+}
+
 export function GrowthCard() {
   const { family, events, addEvent, canLog, updateFamily } = useKobbi();
   const { width } = useWindowDimensions();
@@ -85,7 +101,9 @@ export function GrowthCard() {
   const [w, setW] = useState('');
   const [l, setL] = useState('');
   const [h, setH] = useState('');
-  const [when, setWhen] = useState(new Date().toISOString().slice(0, 16).replace('T', ' '));
+  const [when, setWhen] = useState(localStamp());
+  const [err, setErr] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
   if (!family) return null;
   const sex = family.baby_sex;
   const latest = events.find((e) => e.type === 'growth');
@@ -103,12 +121,14 @@ export function GrowthCard() {
           {latest ? (
             <Row style={{ justifyContent: 'space-around' }}>
               {METRICS.map((m) => {
-                const v = latest.data?.[m.field];
+                const src = events.find((e) => e.type === 'growth' && e.data?.[m.field]);
+                const v = src?.data?.[m.field];
+                const dd = src ? ageDays(family.baby_birth, new Date(src.started_at).getTime()) : days;
                 return (
                   <View key={m.k} style={{ alignItems: 'center' }}>
                     <T sub size={12}>{m.label}</T>
                     <T bold>{v ? `${v} ${m.unit}` : '—'}</T>
-                    <T sub size={12}>{v ? fmtPct(percentileOf(m.k, Number(v), sex, days)) : ''}</T>
+                    <T sub size={12}>{v ? fmtPct(percentileOf(m.k, Number(v), sex, dd)) : ''}</T>
                   </View>
                 );
               })}
@@ -127,12 +147,20 @@ export function GrowthCard() {
           <Field placeholder="Length (cm) e.g. 54.5" keyboardType="decimal-pad" value={l} onChangeText={setL} />
           <Field placeholder="Head circumference (cm) e.g. 37.2" keyboardType="decimal-pad" value={h} onChangeText={setH} />
           <Field placeholder="Date & time YYYY-MM-DD HH:MM" value={when} onChangeText={setWhen} />
+          {err && <T size={13} style={{ color: '#C0563F' }}>⚠️ {err}</T>}
           <Row>
-            <Btn label="Save" style={{ flex: 1 }} disabled={!(w || l || h)} onPress={async () => {
-              const d = new Date(when.replace(' ', 'T'));
-              const n = (x: string) => (x ? Number(x.replace(',', '.')) : undefined);
-              await addEvent({ type: 'growth', started_at: (isNaN(d.getTime()) ? new Date() : d).toISOString(), data: { weight: n(w), length: n(l), head: n(h) } });
-              setW(''); setL(''); setH(''); setAdding(false);
+            <Btn label={saving ? 'Saving…' : 'Save'} style={{ flex: 1 }} disabled={!(w || l || h) || saving} onPress={async () => {
+              const [pw, pl, ph] = [parseMeasure(w, 'weight'), parseMeasure(l, 'length'), parseMeasure(h, 'head')];
+              const bad = pw.err || pl.err || ph.err;
+              if (bad) return setErr(bad);
+              const d = new Date(when.trim().replace(' ', 'T'));
+              if (isNaN(d.getTime()) || d.getTime() > Date.now() + 3600_000) return setErr('Check the date & time (YYYY-MM-DD HH:MM, not in the future).');
+              if (d.getTime() < new Date(family.baby_birth + 'T00:00:00').getTime()) return setErr('That date is before the birth date.');
+              setErr(null);
+              setSaving(true);
+              await addEvent({ type: 'growth', started_at: d.toISOString(), data: { weight: pw.v, length: pl.v, head: ph.v } });
+              setSaving(false);
+              setW(''); setL(''); setH(''); setWhen(localStamp()); setAdding(false);
             }} />
             <Btn kind="ghost" label="Cancel" style={{ flex: 1 }} onPress={() => setAdding(false)} />
           </Row>

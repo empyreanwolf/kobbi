@@ -23,6 +23,8 @@ export interface Member {
 }
 
 export interface AvatarCfg {
+  style?: 'art' | 'custom'; // 'art' = illustrated character (default when one exists for the label)
+  art?: ArtKey | null; // which illustrated character; defaults from the label
   skin: string;
   hair: 'bun' | 'fade' | 'curls' | 'long' | 'short' | 'bald';
   hairColor: string;
@@ -59,4 +61,5 @@ export interface Settings {
   hiddenModules: string[]; // tabs/cards this user hid
 }
 
+export type ArtKey = 'dada' | 'mama' | 'grandma';
 export type ThemeKey = 'oat' | 'sage' | 'lavender' | 'sky' | 'amber';

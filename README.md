@@ -40,3 +40,13 @@ Double-click `tools/Start Kobbi.bat` (copy it next to the `kobbi` folder). It cl
 ## Build 3 (v1.1.0) — full design-doc pass
 Run `supabase/migration_002.sql` on existing Supabase projects (new projects: `schema.sql` already includes it).
 New: genderless avatar wardrobe, Cozy Quests + Building Bricks + nursery decor + weekly blooms, Memory Scrapbook badges, mood weather + affirmations + low-mood support card, parent sleep estimate (app-activity based, confirm/adjust), contextual tips, quick-button order/hide, large text, Stash Pantry + defrost timer + cheat sheet, WHO growth chart & percentiles, Doctor Visit PDF, Care tab (nearby clinics via Maps, emergency call, red-flag checklist, temperature log), Baby's Firsts, Milestone Photo Studio (frames + badge), Year-One collage, monthly birthday celebration.
+
+## Build 8 (v1.4.0) — review & bug-fix pass
+- Illustrated characters (Dada, Mama, Grandma, Baby) in a nursery room scene; "Build my own" still available in Me.
+- Logs appear instantly and work offline (queued and synced when back online); full history loads (was capped at 500 events).
+- App re-syncs when reopened, so nothing logged by others is missed while the phone slept.
+- Nursing timer survives closing the sheet or the app; Discard needs a confirm; no double logs from double taps.
+- Smart reminders no longer wipe the nursing side-switch nudge, and no longer duplicate.
+- Family photos (Baby's Firsts, monthly portraits) are stored privately in Supabase so everyone in the family sees them.
+- Fixes: growth date was UTC (8 h off in SG), grams typed as kg, month-birthdays for babies born on the 29th–31st,
+  invalid birth dates, PDF averages for babies under a week old, fever alert for babies under 3 months.

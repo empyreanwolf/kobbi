@@ -1,14 +1,14 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Linking, Pressable, Share, Switch, View } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { cloud, QUICK, useKobbi } from './store';
 import { AVATAR_COLORS, LABELS, THEMES } from './theme';
 import { Btn, Card, Chip, Field, Row, T, useTheme, useTick } from './ui';
 import { activeSleep, ageDays, fmtDur, fmtRel, fmtTime, isNight, predict } from './reminders';
-import { SheetKind } from './sheets';
+import { nursingInProgress, SheetKind } from './sheets';
 import { AvatarCfg, Ev, Member, ThemeKey } from './types';
 import { BUILD } from './version';
-import { Baby, defaultAvatar, FACIALS, HAIR_COLORS, HAIRS, OUTFIT_COLORS, OUTFITS, Person, SKINS } from './avatar';
+import { ART, ART_KEYS, artFor, Baby, defaultAvatar, FACIALS, HAIR_COLORS, HAIRS, OUTFIT_COLORS, OUTFITS, Person, SKINS } from './avatar';
 import { badges, blooms, bricks, DECOR, milkJourney, todaysQuests, weightLine } from './game';
 import { BubblesCard } from './bubbles';
 import { affirmation, contextualTips, estimateLastNight, lowStreak, MOODS } from './wellbeing';
@@ -41,7 +41,10 @@ export function Onboarding() {
     return () => sub.remove();
   }, []);
   const color = AVATAR_COLORS[LABELS.indexOf(label) % AVATAR_COLORS.length] ?? AVATAR_COLORS[0];
-  const ok = name && label && (mode === 'join' ? code.length >= 6 : baby && sex && /^\d{4}-\d{2}-\d{2}$/.test(birth));
+  const bd = /^\d{4}-\d{2}-\d{2}$/.test(birth) ? new Date(birth + 'T00:00:00') : null;
+  const birthOk = !!bd && !isNaN(bd.getTime()) && bd.getTime() <= Date.now() && bd.getTime() > Date.now() - 6 * 365 * 86400000
+    && bd.getMonth() + 1 === Number(birth.slice(5, 7)); // rejects 2026-02-31 style dates
+  const ok = name.trim() && label && (mode === 'join' ? code.trim().length === 6 : baby.trim() && sex && birthOk);
   return (
     <View style={{ gap: 16 }}>
       <T size={30} bold center>Kobbi 🧸</T>
@@ -65,13 +68,14 @@ export function Onboarding() {
           <T bold>Baby</T>
           <Field placeholder="Baby's name" value={baby} onChangeText={setBaby} />
           <Field placeholder="Birth date YYYY-MM-DD" value={birth} onChangeText={setBirth} />
+          {birth.length >= 10 && !birthOk && <T size={12} style={{ color: '#C0563F' }}>Please enter a real birth date (YYYY-MM-DD), not in the future.</T>}
           <T sub size={12}>Growth chart (WHO charts differ for boys and girls)</T>
           <Row><Chip label="Boy chart" on={sex === 'male'} onPress={() => setSex('male')} /><Chip label="Girl chart" on={sex === 'female'} onPress={() => setSex('female')} /></Row>
         </Card>
       ) : (
         <Card>
           <T bold>Invite code</T>
-          <Field placeholder="e.g. 7F3A9C" autoCapitalize="characters" value={code} onChangeText={(x) => setCode(x.toUpperCase())} />
+          <Field placeholder="e.g. 7F3A9C" autoCapitalize="characters" autoCorrect={false} maxLength={6} value={code} onChangeText={(x) => setCode(x.toUpperCase().replace(/[^A-Z0-9]/g, ''))} />
           {!cloud && <T sub>Joining needs cloud sync — see README to add Supabase keys.</T>}
         </Card>
       )}
@@ -169,7 +173,14 @@ export function Home({ open, go }: { open: (k: SheetKind) => void; go: (tab: str
   const k = useKobbi();
   const t = useTheme();
   const { family, events, members, me, canLog, settings } = k;
-  if (!family) return null;
+  // heavy, history-wide stats only recompute when the data changes (not on every 30 s tick)
+  const stats = useMemo(() => (family ? { b: bricks(events, members), bl: blooms(events, family.baby_birth), j: milkJourney(events) } : null), [events, members, family?.baby_birth]);
+  const lastTap = useRef<Record<string, number>>({});
+  const [nursing, setNursing] = useState(false);
+  useEffect(() => {
+    nursingInProgress().then(setNursing);
+  }); // cheap AsyncStorage read; keeps the button honest after the sheet closes
+  if (!family || !stats) return null;
   const sleeping = activeSleep(events);
   const lastFeed = events.find((e) => e.type === 'feed');
   const lastDiaper = events.find((e) => e.type === 'diaper');
@@ -178,10 +189,9 @@ export function Home({ open, go }: { open: (k: SheetKind) => void; go: (tab: str
   const preds = predict(events, family.baby_birth, family.baby_name, settings.wakeToFeed);
   const showSleepPrompt = canLog && !sleeping && lastFeed && fedRecently && isNight() && events[0]?.id === lastFeed.id;
   const now = new Date().toISOString();
-  const b = bricks(events, members);
+  const { b, bl, j } = stats;
   const unlocked = DECOR.filter((d) => b >= d.at);
   const next = DECOR.find((d) => b < d.at);
-  const bl = blooms(events, family.baby_birth);
   const celebrate = isMonthBirthday(family.baby_birth);
   const tips = contextualTips(events, family.baby_birth);
   const roughNight = (m: Member) => {
@@ -193,7 +203,6 @@ export function Home({ open, go }: { open: (k: SheetKind) => void; go: (tab: str
   const todays = events.filter((e) => isToday(e.started_at));
   const mlBy = (st: string) => todays.filter((e) => e.type === 'feed' && e.subtype === st).reduce((a, e) => a + (e.ml ?? 0), 0);
   const sleepMs = todays.filter((e) => e.type === 'sleep').reduce((a, e) => a + ((e.ended_at ? new Date(e.ended_at).getTime() : Date.now()) - new Date(e.started_at).getTime()), 0);
-  const j = milkJourney(events);
   const show = (m: string) => !settings.hiddenModules.includes(m);
   const lastW = events.find((e) => e.type === 'growth' && e.data?.weight);
 
@@ -229,24 +238,37 @@ export function Home({ open, go }: { open: (k: SheetKind) => void; go: (tab: str
         </Row>
         {celebrate && (
           <View style={{ alignItems: 'center', gap: 6 }}>
-            <T center size={34}>🎈🎉🎂🎉🎈</T>
             <T center bold size={18}>Happy {monthAge(family.baby_birth)}-month birthday, {family.baby_name}!</T>
             <Btn label="📸 Capture the moment" onPress={() => go('memories')} />
           </View>
         )}
-        <Row style={{ justifyContent: 'space-around', alignItems: 'flex-end', flexWrap: 'wrap' }}>
-          {members.map((m, i) => (
-            <View key={m.id} style={{ alignItems: 'center' }}>
-              <Person cfg={avatarOf(m, i)} label={m.label} asleep={!m.on_duty} tired={!!roughNight(m)} dim={!m.on_duty} />
-              <T sub size={11}>{m.on_duty ? (sleeping ? '🪑 rocking' : '🍼 on duty') : '💤 resting'}</T>
+        {/* the room: wall, window with this week's blooms, shelf decor, floor */}
+        <View style={{ borderRadius: 18, overflow: 'hidden', backgroundColor: t.dark ? '#1E1208' : '#FBF4EA', borderWidth: 1, borderColor: t.border }}>
+          <Row style={{ justifyContent: 'space-between', alignItems: 'flex-start', paddingHorizontal: 12, paddingTop: 10 }}>
+            <View style={{ width: 74, height: 56, borderRadius: 10, borderWidth: 3, borderColor: t.dark ? '#3A2210' : '#E8D9C3', backgroundColor: t.dark ? '#0B1630' : sleeping ? '#C9D7EE' : '#DDEFFA', alignItems: 'center', justifyContent: 'flex-end' }}>
+              <T size={13}>{sleeping || isNight() ? '🌙' : '☀️'}</T>
+              <T size={12}>{'🌸'.repeat(Math.min(4, bl.thisWeek >= 5 ? 1 + Math.floor(bl.total / 2) : bl.total ? 1 : 0)) || '🌱'}</T>
             </View>
-          ))}
-          <View style={{ alignItems: 'center' }}>
-            <Baby sleeping={!!sleeping} full={!!fedRecently} glow={nourished} label={family.baby_name} />
-            <T sub size={11}>{sleeping ? 'Zzz 🌙' : fedRecently ? '😋 full tummy' : nourished ? '✨ nourished glow' : '🙂'}</T>
+            <View style={{ flex: 1, alignItems: 'flex-end' }}>
+              <T size={18}>{unlocked.slice(1).map((d) => d.icon).join(' ')}</T>
+              <View style={{ height: 3, width: '80%', backgroundColor: t.dark ? '#3A2210' : '#E8D9C3', borderRadius: 2, marginTop: 2 }} />
+            </View>
+          </Row>
+          {celebrate && <T center size={26}>🎈 🎉 🎂 🎉 🎈</T>}
+          <View style={{ flexDirection: 'row', justifyContent: 'space-around', alignItems: 'flex-end', flexWrap: 'wrap', paddingHorizontal: 6, paddingTop: 4, zIndex: 1 }}>
+            {members.map((m, i) => (
+              <View key={m.id} style={{ alignItems: 'center', marginBottom: -6 }}>
+                <Person cfg={avatarOf(m, i)} label={m.label} asleep={!m.on_duty} tired={!!roughNight(m)} dim={!m.on_duty} size={members.length > 3 ? 52 : 64} />
+              </View>
+            ))}
+            <View style={{ alignItems: 'center', marginBottom: -6 }}>
+              <Baby sleeping={!!sleeping} full={!!fedRecently} glow={nourished} label={family.baby_name} size={58} />
+            </View>
           </View>
-        </Row>
-        <T center size={20}>{unlocked.map((d) => d.icon).join(' ')}{bl.thisWeek >= 5 ? ' 🌸' : ''}</T>
+          <View style={{ minHeight: 26, paddingVertical: 5, paddingHorizontal: 8, backgroundColor: t.dark ? '#2A1808' : '#EAD7BE', alignItems: 'center', justifyContent: 'center' }}>
+            <T size={11} sub center>{members.map((m) => `${m.label}: ${m.on_duty ? (sleeping ? 'rocking 🪑' : 'on duty 🍼') : 'resting 💤'}`).join('  ·  ')}  ·  {family.baby_name}: {sleeping ? 'Zzz 🌙' : fedRecently ? 'full tummy 😋' : nourished ? 'nourished glow ✨' : 'awake 🙂'}</T>
+          </View>
+        </View>
         {next && <T sub size={11} center>{next.at - b} more 🧱 to unlock {next.icon} {next.name} · this week {bl.thisWeek}/7 care days (5 blooms a flower)</T>}
         {me && <Btn kind={me.on_duty ? 'ghost' : 'primary'} label={me.on_duty ? `${me.label} is on duty · tap to go off duty` : `Take the baton — go on duty`} onPress={() => k.setDuty(!me.on_duty)} />}
         {needsWarmth.map((m) => <T key={m.id} sub size={12} center>☕ {m.label} had a rough one — send some extra warmth today.</T>)}
@@ -276,7 +298,12 @@ export function Home({ open, go }: { open: (k: SheetKind) => void; go: (tab: str
       {canLog ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
           {order.map((key) => (
-            <Btn key={key} big label={key === 'sleep' && sleeping ? '☀️ Woke up' : QUICK_LABEL[key]} onPress={act[key]} style={{ flexBasis: '47%', flexGrow: 1 }} kind={key === 'supplement' ? 'ghost' : 'primary'} />
+            <Btn key={key} big label={key === 'sleep' && sleeping ? '☀️ Woke up' : key === 'nursing' && nursing ? '🤱 Nursing… (timer on)' : QUICK_LABEL[key]} onPress={() => {
+              const t0 = Date.now();
+              if (t0 - (lastTap.current[key] ?? 0) < 1500) return; // ignore an accidental double tap
+              lastTap.current[key] = t0;
+              act[key]();
+            }} style={{ flexBasis: '47%', flexGrow: 1 }} kind={key === 'supplement' ? 'ghost' : 'primary'} />
           ))}
         </View>
       ) : (
@@ -374,6 +401,7 @@ export function Timeline() {
   const { events, members, canLog, deleteEvent } = useKobbi();
   const [confirm, setConfirm] = useState<string | null>(null);
   const [all, setAll] = useState(false);
+  const [limit, setLimit] = useState(150);
   const shown = events.filter((e) => all || ['feed', 'pump', 'sleep', 'diaper', 'supplement', 'growth', 'temp', 'milestone'].includes(e.type));
   let day = '';
   return (
@@ -384,7 +412,7 @@ export function Timeline() {
         <Chip label={all ? 'All' : 'Care only'} on={all} onPress={() => setAll(!all)} />
       </Row>
       {shown.length === 0 && <Card><T sub>Nothing logged yet.</T></Card>}
-      {shown.slice(0, 200).map((e) => {
+      {shown.slice(0, limit).map((e) => {
         const d = new Date(e.started_at).toDateString();
         const header = d !== day ? (day = d) : null;
         const who = members.find((m) => m.id === e.member_id)?.label ?? '';
@@ -408,6 +436,7 @@ export function Timeline() {
           </View>
         );
       })}
+      {shown.length > limit && <Btn kind="ghost" label={`Show older (${shown.length - limit} more)`} onPress={() => setLimit(limit + 200)} />}
     </View>
   );
 }
@@ -429,6 +458,12 @@ function AvatarEditor() {
       <View style={{ alignItems: 'center' }}><Person cfg={cfg} size={110} label={me.label} /></View>
       <T sub size={12}>Label</T>
       <Row style={{ flexWrap: 'wrap' }}>{LABELS.map((l) => <Chip key={l} label={l} on={me.label === l} onPress={() => updateMe({ label: l })} />)}</Row>
+      <T sub size={12}>Look</T>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {ART_KEYS.map((a) => <Chip key={a} label={`🎨 ${ART[a].label}`} on={artFor(cfg, me.label) === a} onPress={() => set({ style: 'art', art: a })} />)}
+        <Chip label="✏️ Build my own" on={!artFor(cfg, me.label)} onPress={() => set({ style: 'custom' })} />
+      </Row>
+      {!artFor(cfg, me.label) && <>
       <T sub size={12}>Skin tone</T><Swatches list={SKINS} val={cfg.skin} k="skin" />
       <T sub size={12}>Hair</T>
       <Row style={{ flexWrap: 'wrap' }}>{HAIRS.map((h) => <Chip key={h} label={h} on={cfg.hair === h} onPress={() => set({ hair: h })} />)}</Row>
@@ -441,6 +476,7 @@ function AvatarEditor() {
       <T sub size={12}>Outfit</T>
       <Row style={{ flexWrap: 'wrap' }}>{OUTFITS.map((o) => <Chip key={o} label={o} on={cfg.outfit === o} onPress={() => set({ outfit: o })} />)}</Row>
       <Swatches list={OUTFIT_COLORS} val={cfg.outfitColor} k="outfitColor" />
+      </>}
     </Card>
   );
 }

@@ -78,23 +78,27 @@ export const DECOR = [
   { at: 400, icon: '🎠', name: 'Little carousel' },
 ];
 
-const careDay = (evs: Ev[], d: Date) => evs.some((e) => day(e.started_at) === d.toDateString() && ['feed', 'diaper', 'sleep', 'supplement'].includes(e.type));
-
-/** Weekly blooms: 5 of 7 care days blooms a flower (no broken streaks). */
+/** Weekly blooms: 5 of 7 care days blooms a flower (no broken streaks). O(events + weeks). */
 export function blooms(evs: Ev[], birth: string) {
-  const start = new Date(birth + 'T00:00:00');
-  const now = new Date();
+  const careDays = new Set<number>();
+  const start = new Date(birth + 'T00:00:00').getTime();
+  for (const e of evs) {
+    if (e.type !== 'feed' && e.type !== 'diaper' && e.type !== 'sleep' && e.type !== 'supplement') continue;
+    const d = new Date(e.started_at);
+    careDays.add(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime());
+  }
+  const now = Date.now();
   let total = 0;
   let thisWeek = 0;
-  for (let w = new Date(start); w <= now; w = new Date(w.getTime() + 7 * 86400000)) {
+  for (let w = start; w <= now; w += 7 * 86400000) {
     let n = 0;
     for (let i = 0; i < 7; i++) {
-      const d = new Date(w.getTime() + i * 86400000);
-      if (d > now) break;
-      if (careDay(evs, d)) n++;
+      const d = new Date(w + i * 86400000 + 12 * 3600000); // midday avoids DST edge cases
+      if (d.getTime() > now + 12 * 3600000) break;
+      if (careDays.has(new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime())) n++;
     }
     if (n >= 5) total++;
-    if (now.getTime() - w.getTime() < 7 * 86400000) thisWeek = n;
+    if (now - w < 7 * 86400000) thisWeek = n;
   }
   return { total, thisWeek };
 }

@@ -8,19 +8,25 @@ import { useKobbi } from './store';
 import { Btn, Card, Chip, Field, Row, T, useTheme } from './ui';
 import { ageDays } from './reminders';
 import { milkJourney } from './game';
+import { PhotoImage, photoOf, savePhoto } from './photos';
 
 export const FIRSTS = ['First Smile', 'First Roll', 'First Laugh', 'First Solid', 'First Tooth', 'First Crawl', 'First Steps', 'First Word'];
 
 export function monthAge(birth: string, at = new Date()) {
   const b = new Date(birth + 'T00:00:00');
   let m = (at.getFullYear() - b.getFullYear()) * 12 + at.getMonth() - b.getMonth();
-  if (at.getDate() < b.getDate()) m--;
+  const lastDay = new Date(at.getFullYear(), at.getMonth() + 1, 0).getDate();
+  if (at.getDate() < Math.min(b.getDate(), lastDay)) m--;
   return Math.max(0, m);
 }
 export function isMonthBirthday(birth: string, at = new Date()) {
   const b = new Date(birth + 'T00:00:00');
-  const m = monthAge(birth, at);
-  return m >= 1 && m <= 12 && at.getDate() === b.getDate();
+  // born on the 29th–31st: celebrate on the last day of shorter months
+  const lastDay = new Date(at.getFullYear(), at.getMonth() + 1, 0).getDate();
+  const day = Math.min(b.getDate(), lastDay);
+  if (at.getDate() !== day) return false;
+  const m = (at.getFullYear() - b.getFullYear()) * 12 + at.getMonth() - b.getMonth();
+  return m >= 1 && m <= 12;
 }
 
 const FRAMES = [
@@ -80,6 +86,8 @@ export function MemoriesScreen() {
   const [frame, setFrame] = useState<FrameK>('linen');
   const [withStats, setWithStats] = useState(true);
   const [custom, setCustom] = useState('');
+  const [busy, setBusy] = useState<string | null>(null); // what is uploading
+  const [msg, setMsg] = useState<string | null>(null);
   const studioRef = useRef<any>(null);
   const collageRef = useRef<any>(null);
   if (!family) return null;
@@ -95,8 +103,8 @@ export function MemoriesScreen() {
     const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, allowsEditing: true, aspect: [1, 1] });
     if (!r.canceled) setPick(r.assets[0].uri);
   };
-  const byMonth = new Map<number, string>();
-  portraits.forEach((p) => !byMonth.has(p.data?.month) && byMonth.set(p.data?.month, p.data?.uri));
+  const byMonth = new Map<number, ReturnType<typeof photoOf>>();
+  portraits.forEach((p) => !byMonth.has(p.data?.month) && photoOf(p.data) && byMonth.set(p.data?.month, photoOf(p.data)));
   const j = milkJourney(events);
 
   return (
@@ -119,14 +127,24 @@ export function MemoriesScreen() {
         )}
         {firsts.map((e) => (
           <Row key={e.id} style={{ justifyContent: 'space-between' }}>
-            {e.data?.uri ? <Image source={{ uri: e.data.uri }} style={{ width: 48, height: 48, borderRadius: 10 }} /> : <T size={28}>⭐</T>}
+            {photoOf(e.data) ? <PhotoImage photo={photoOf(e.data)} style={{ width: 48, height: 48, borderRadius: 10 }} /> : <T size={28}>⭐</T>}
             <View style={{ flex: 1 }}>
               <T bold size={14}>{e.subtype}</T>
               <T sub size={12}>{new Date(e.started_at).toLocaleDateString()}</T>
             </View>
-            {canLog && <Btn kind="ghost" label={e.data?.uri ? 'Change photo' : '📷 Add photo'} style={{ minHeight: 36, paddingVertical: 4 }} onPress={async () => {
-              const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.8, allowsEditing: true, aspect: [1, 1] });
-              if (!r.canceled) updateEvent(e.id, { data: { ...(e.data ?? {}), uri: r.assets[0].uri } });
+            {canLog && <Btn kind="ghost" label={busy === e.id ? 'Uploading…' : photoOf(e.data) ? 'Change photo' : '📷 Add photo'} disabled={!!busy} style={{ minHeight: 36, paddingVertical: 4 }} onPress={async () => {
+              const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+              if (r.canceled) return;
+              setBusy(e.id);
+              try {
+                const photo = await savePhoto(r.assets[0].uri, family.id);
+                const { uri: _old, ...rest } = e.data ?? {};
+                await updateEvent(e.id, { data: { ...rest, photo } });
+              } catch (err: any) {
+                setMsg(`Couldn't save the photo: ${err?.message ?? err}`);
+              } finally {
+                setBusy(null);
+              }
             }} />}
           </Row>
         ))}
@@ -148,12 +166,25 @@ export function MemoriesScreen() {
               </View>
             </View>
             <Row>
-              <Btn label="Save as monthly portrait" style={{ flex: 1 }} onPress={() => { addEvent({ type: 'photo', started_at: new Date().toISOString(), data: { uri: pick, month, frame } }); }} />
+              <Btn label={busy === 'portrait' ? 'Saving…' : 'Save as monthly portrait'} disabled={!!busy} style={{ flex: 1 }} onPress={async () => {
+                setBusy('portrait');
+                try {
+                  const photo = await savePhoto(pick, family.id);
+                  await addEvent({ type: 'photo', started_at: new Date().toISOString(), data: { photo, month, frame } });
+                  setPick(null);
+                  setMsg(`Saved to ${badge} in the Year-One collage 💛`);
+                } catch (err: any) {
+                  setMsg(`Couldn't save the photo: ${err?.message ?? err}`);
+                } finally {
+                  setBusy(null);
+                }
+              }} />
               {Platform.OS !== 'web' && <Btn kind="ghost" label="Share" style={{ flex: 1 }} onPress={() => shareView(studioRef)} />}
             </Row>
           </>
         )}
-        <T sub size={11}>AI scene generation (studio backgrounds) comes later — see the doubts list.</T>
+        {msg && <T size={13}>{msg}</T>}
+        <T sub size={11}>Photos are private to your family.</T>
       </Card>
 
       <Card>
@@ -163,12 +194,12 @@ export function MemoriesScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 4, justifyContent: 'center' }}>
             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
               <View key={m} style={{ width: (size - 20) / 4, height: (size - 20) / 4, backgroundColor: t.border, alignItems: 'center', justifyContent: 'center', borderRadius: 8, overflow: 'hidden' }}>
-                {byMonth.get(m) ? <Image source={{ uri: byMonth.get(m)! }} style={{ width: '100%', height: '100%' }} /> : <T sub size={12}>{m} mo</T>}
+                {byMonth.get(m) ? <PhotoImage photo={byMonth.get(m)!} style={{ width: '100%', height: '100%' }} /> : <T sub size={12}>{m} mo</T>}
               </View>
             ))}
           </View>
           <T sub size={12} center>
-            {events.filter((e) => e.type === 'feed').length} feeds · {Math.round(j.total / 1000)} L milk · {firsts.length} firsts · {new Set(events.map((e) => e.member_id)).size} caregivers
+            {events.filter((e) => e.type === 'feed').length} feeds · {Math.round(j.total / 1000)} L milk · {firsts.length} firsts · {new Set(events.map((e) => e.member_id).filter(Boolean)).size} caregivers
           </T>
         </View>
         {Platform.OS !== 'web' && <Btn kind="ghost" label="Share collage" onPress={() => shareView(collageRef)} />}

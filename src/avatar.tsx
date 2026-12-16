@@ -1,7 +1,7 @@
 import React from 'react';
-import { Text, View } from 'react-native';
+import { Image, Text, View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Path, Rect } from 'react-native-svg';
-import { AvatarCfg } from './types';
+import { ArtKey, AvatarCfg } from './types';
 import { useTheme } from './ui';
 
 export const SKINS = ['#F6D7C3', '#EBC2A0', '#D9A27A', '#B97A55', '#8D5A3B', '#5E3B27'];
@@ -23,8 +23,61 @@ export const defaultAvatar = (seed = 0): AvatarCfg => ({
 
 const ink = '#3B2E25';
 
+/* Illustrated characters (from the Kobbi art set). Width/height ratio of each cut-out. */
+export const ART: Record<ArtKey | 'baby', { src: number; ratio: number; label: string }> = {
+  dada: { src: require('../assets/avatars/dada.png'), ratio: 306 / 782, label: 'Dada' },
+  mama: { src: require('../assets/avatars/mama.png'), ratio: 310 / 794, label: 'Mama' },
+  grandma: { src: require('../assets/avatars/grandma.png'), ratio: 332 / 778, label: 'Grandma' },
+  baby: { src: require('../assets/avatars/baby.png'), ratio: 350 / 508, label: 'Baby' },
+};
+export const ART_KEYS: ArtKey[] = ['dada', 'mama', 'grandma'];
+
+/** Which illustration a caregiver uses: their choice, else one matching their label. */
+export function artFor(cfg: AvatarCfg | null | undefined, label: string): ArtKey | null {
+  if (cfg?.style === 'custom') return null;
+  if (cfg?.art) return cfg.art;
+  const l = label.toLowerCase();
+  if (l === 'dada' || l === 'papa' || l === 'dad') return 'dada';
+  if (l === 'mama' || l === 'mum' || l === 'mom') return 'mama';
+  if (l === 'grandma' || l === 'nanny') return 'grandma';
+  return null;
+}
+
+function Label({ text }: { text: string }) {
+  const t = useTheme();
+  return (
+    <View style={{ paddingHorizontal: 8, paddingVertical: 2, borderRadius: 10, borderWidth: 1, borderColor: t.border, backgroundColor: t.card, marginBottom: 2 }}>
+      <Text style={{ color: t.text, fontSize: 11, fontWeight: '700' }}>{text}</Text>
+    </View>
+  );
+}
+
+/** Illustrated caregiver with nursery states layered on top. */
+function ArtPerson({ art, size, tired, asleep, label, dim }: { art: ArtKey; size: number; tired?: boolean; asleep?: boolean; label?: string; dim?: boolean }) {
+  const t = useTheme();
+  const a = ART[art];
+  const h = size * 1.6;
+  return (
+    <View style={{ alignItems: 'center' }}>
+      {label ? <Label text={label} /> : null}
+      <View style={{ width: h * a.ratio, height: h }}>
+        <Image source={a.src} style={{ width: h * a.ratio, height: h, opacity: dim ? 0.75 : 1 }} resizeMode="contain" accessibilityLabel={label ?? a.label} />
+        {t.dark && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#1A0C0266' }} />}
+        {tired && <Text style={{ position: 'absolute', right: -10, top: h * 0.42, fontSize: size * 0.3 }}>☕</Text>}
+        {asleep && <Text style={{ position: 'absolute', right: -8, top: 0, color: t.sub, fontWeight: '800', fontSize: size * 0.22 }}>Zz</Text>}
+      </View>
+    </View>
+  );
+}
+
 /** Soft, rounded, genderless caregiver. `tired` = rough night (pajamas + mug), `asleep` = off duty. */
-export function Person({ cfg, size = 72, tired, asleep, label, dim }: { cfg: AvatarCfg; size?: number; tired?: boolean; asleep?: boolean; label?: string; dim?: boolean }) {
+export function Person({ cfg, size = 72, tired, asleep, label, dim, name }: { cfg: AvatarCfg; size?: number; tired?: boolean; asleep?: boolean; label?: string; dim?: boolean; name?: string }) {
+  const art = artFor(cfg, name ?? label ?? '');
+  if (art) return <ArtPerson art={art} size={size} tired={tired} asleep={asleep} label={label} dim={dim} />;
+  return <SvgPerson cfg={cfg} size={size} tired={tired} asleep={asleep} label={label} dim={dim} />;
+}
+
+function SvgPerson({ cfg, size = 72, tired, asleep, label, dim }: { cfg: AvatarCfg; size?: number; tired?: boolean; asleep?: boolean; label?: string; dim?: boolean }) {
   const t = useTheme();
   const outfit = tired ? 'pajamas' : cfg.outfit;
   const h = cfg.hairColor;
@@ -95,7 +148,31 @@ export function Person({ cfg, size = 72, tired, asleep, label, dim }: { cfg: Ava
 }
 
 /** The shared Baby Avatar. */
-export function Baby({ size = 56, sleeping, full, glow, label }: { size?: number; sleeping?: boolean; full?: boolean; glow?: boolean; label?: string }) {
+export function Baby({ size = 56, sleeping, full, glow, label, illustrated = true }: { size?: number; sleeping?: boolean; full?: boolean; glow?: boolean; label?: string; illustrated?: boolean }) {
+  if (illustrated) return <ArtBaby size={size} sleeping={sleeping} full={full} glow={glow} label={label} />;
+  return <SvgBaby size={size} sleeping={sleeping} full={full} glow={glow} label={label} />;
+}
+
+function ArtBaby({ size, sleeping, full, glow, label }: { size: number; sleeping?: boolean; full?: boolean; glow?: boolean; label?: string }) {
+  const t = useTheme();
+  const a = ART.baby;
+  const h = size * 1.3;
+  const w = h * a.ratio;
+  return (
+    <View style={{ alignItems: 'center' }}>
+      {label ? <Text style={{ color: t.text, fontSize: 11, fontWeight: '700', marginBottom: 2 }}>{label}</Text> : null}
+      <View style={{ width: w, height: h, alignItems: 'center', justifyContent: 'center' }}>
+        {glow && <View style={{ position: 'absolute', width: w * 1.15, height: w * 1.15, borderRadius: w, backgroundColor: t.dark ? '#5A3008' : '#FFE9A8', opacity: 0.75 }} />}
+        <Image source={a.src} style={{ width: w, height: h, opacity: sleeping ? 0.8 : 1 }} resizeMode="contain" accessibilityLabel={label ?? 'Baby'} />
+        {t.dark && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#1A0C0266' }} />}
+        {sleeping && <Text style={{ position: 'absolute', right: -6, top: -4, fontSize: size * 0.28, color: t.sub, fontWeight: '800' }}>💤</Text>}
+        {full && !sleeping && <Text style={{ position: 'absolute', right: -6, bottom: 2, fontSize: size * 0.26 }}>🍼</Text>}
+      </View>
+    </View>
+  );
+}
+
+function SvgBaby({ size = 56, sleeping, full, glow, label }: { size?: number; sleeping?: boolean; full?: boolean; glow?: boolean; label?: string }) {
   const t = useTheme();
   const amber = t.dark;
   const f = (c: string) => (amber ? '#3A2210' : c);

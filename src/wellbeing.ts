@@ -106,7 +106,8 @@ export function contextualTips(evs: Ev[], birth: string, now = new Date()): Tip[
   if (h >= 17 && h <= 23 && days >= 14 && days <= 120)
     out.push({ key: 'witching', icon: '🌆', title: 'Evening fussiness ("witching hour")', body: 'Many babies are fussier in the evening. Try dim lights, gentle rocking, white noise, a warm bath or babywearing. Take turns so each of you gets a breather.' });
   const lastMilk = evs.find((e) => (e.type === 'pump') || (e.type === 'feed' && e.subtype === 'nursing'));
-  const pumps = evs.some((e) => e.type === 'pump');
+  // only for families who are actively pumping (a pump logged in the last 3 days)
+  const pumps = evs.some((e) => e.type === 'pump' && now.getTime() - new Date(e.started_at).getTime() < 3 * 86400000);
   if (pumps && lastMilk && now.getTime() - new Date(lastMilk.started_at).getTime() > 4 * 3600_000)
     out.push({ key: 'engorge', icon: '🤍', title: 'Feeling full or sore?', body: 'If it has been a while since you last pumped or nursed, emptying regularly can ease fullness. Warmth before and a cool compress after may help. See a lactation consultant or doctor for a painful lump, redness or fever.' });
   const dirty24 = evs.filter((e) => e.type === 'diaper' && e.subtype !== 'wet' && now.getTime() - new Date(e.started_at).getTime() < 24 * 3600_000).length;
