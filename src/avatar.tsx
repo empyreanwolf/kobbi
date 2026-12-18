@@ -10,6 +10,7 @@ export const OUTFIT_COLORS = ['#9EC5AB', '#E8A87C', '#A59BD8', '#7DB3E0', '#E58F
 export const HAIRS: AvatarCfg['hair'][] = ['bun', 'fade', 'curls', 'long', 'short', 'bald'];
 export const FACIALS: AvatarCfg['facial'][] = ['none', 'stubble', 'mustache', 'beard'];
 export const OUTFITS: AvatarCfg['outfit'][] = ['hoodie', 'flannel', 'wrap', 'pajamas', 'babywrap'];
+export const SHOES = ['#5A3A22', '#2B1E16', '#FFFFFF', '#E58FA6', '#7DB3E0', '#9EC5AB'];
 
 export const defaultAvatar = (seed = 0): AvatarCfg => ({
   skin: SKINS[seed % SKINS.length],
@@ -61,8 +62,7 @@ function ArtPerson({ art, size, tired, asleep, label, dim }: { art: ArtKey; size
     <View style={{ alignItems: 'center' }}>
       {label ? <Label text={label} /> : null}
       <View style={{ width: h * a.ratio, height: h }}>
-        <Image source={a.src} style={{ width: h * a.ratio, height: h, opacity: dim ? 0.75 : 1 }} resizeMode="contain" accessibilityLabel={label ?? a.label} />
-        {t.dark && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#1A0C0266' }} />}
+        <Image source={a.src} style={{ width: h * a.ratio, height: h, opacity: (dim ? 0.75 : 1) * (t.dark ? 0.72 : 1) }} resizeMode="contain" accessibilityLabel={label ?? a.label} />
         {tired && <Text style={{ position: 'absolute', right: -10, top: h * 0.42, fontSize: size * 0.3 }}>☕</Text>}
         {asleep && <Text style={{ position: 'absolute', right: -8, top: 0, color: t.sub, fontWeight: '800', fontSize: size * 0.22 }}>Zz</Text>}
       </View>
@@ -90,7 +90,9 @@ function SvgPerson({ cfg, size = 72, tired, asleep, label, dim }: { cfg: AvatarC
           <Text style={{ color: t.text, fontSize: 11, fontWeight: '700' }}>{label}</Text>
         </View>
       ) : null}
-      <Svg width={size} height={size * 1.15} viewBox="0 0 100 115">
+      <Svg width={size} height={size * 1.25} viewBox="0 0 100 125">
+        {/* shoes */}
+        <G fill={f(cfg.shoes ?? '#5A3A22')}><Ellipse cx={36} cy={119} rx={11} ry={5} /><Ellipse cx={64} cy={119} rx={11} ry={5} /></G>
         {/* body */}
         <Path d="M18 115 Q18 72 50 70 Q82 72 82 115 Z" fill={f(cfg.outfitColor)} />
         {outfit === 'hoodie' && <Path d="M36 72 Q50 86 64 72" stroke={f('#ffffff88')} strokeWidth={3} fill="none" />}
@@ -163,8 +165,7 @@ function ArtBaby({ size, sleeping, full, glow, label }: { size: number; sleeping
       {label ? <Text style={{ color: t.text, fontSize: 11, fontWeight: '700', marginBottom: 2 }}>{label}</Text> : null}
       <View style={{ width: w, height: h, alignItems: 'center', justifyContent: 'center' }}>
         {glow && <View style={{ position: 'absolute', width: w * 1.15, height: w * 1.15, borderRadius: w, backgroundColor: t.dark ? '#5A3008' : '#FFE9A8', opacity: 0.75 }} />}
-        <Image source={a.src} style={{ width: w, height: h, opacity: sleeping ? 0.8 : 1 }} resizeMode="contain" accessibilityLabel={label ?? 'Baby'} />
-        {t.dark && <View pointerEvents="none" style={{ position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, backgroundColor: '#1A0C0266' }} />}
+        <Image source={a.src} style={{ width: w, height: h, opacity: (sleeping ? 0.8 : 1) * (t.dark ? 0.72 : 1) }} resizeMode="contain" accessibilityLabel={label ?? 'Baby'} />
         {sleeping && <Text style={{ position: 'absolute', right: -6, top: -4, fontSize: size * 0.28, color: t.sub, fontWeight: '800' }}>💤</Text>}
         {full && !sleeping && <Text style={{ position: 'absolute', right: -6, bottom: 2, fontSize: size * 0.26 }}>🍼</Text>}
       </View>

@@ -31,6 +31,13 @@ export async function savePhoto(localUri: string, familyId: string): Promise<Pho
   return { uri: dest.uri };
 }
 
+/** Upload (or overwrite) a file at an exact path in the private bucket. */
+export async function uploadAt(path: string, localUri: string) {
+  if (!sb) throw new Error('Needs cloud sync');
+  const { error } = await sb.storage.from('photos').upload(path, await bytesOf(localUri), { contentType: 'image/jpeg', upsert: true });
+  if (error) throw error;
+}
+
 const cache = new Map<string, { url: string; exp: number }>();
 
 /** Returns something <Image source={{ uri }}> can show for a stored photo (or null while loading). */

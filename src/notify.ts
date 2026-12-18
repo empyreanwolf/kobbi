@@ -2,7 +2,8 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useKobbi } from './store';
-import { predict } from './reminders';
+import { nextDiaperAt, nextFeedAt, predict } from './reminders';
+import { ReminderRule } from './types';
 
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
@@ -10,8 +11,8 @@ if (Platform.OS !== 'web') {
   });
 }
 
-const REM = 'kobbi-rem-'; // our smart reminders; anything else (e.g. nursing nudge) is left alone
-let chain: Promise<void> = Promise.resolve(); // reschedules run one at a time
+const REM = 'kobbi-rem-'; // smart reminders; nursing nudges and personal routines are left alone
+let chain: Promise<void> = Promise.resolve();
 
 async function cancelReminders() {
   const all = await Notifications.getAllScheduledNotificationsAsync();
@@ -19,17 +20,16 @@ async function cancelReminders() {
 }
 
 /**
- * Re-plans smart reminders whenever anything changes. Because we cancel + reschedule on every log,
- * an early log by any caregiver auto-cancels the pending reminder.
- * On-duty routing: only on-duty caregivers' phones schedule alerts (if nobody is on duty, everyone gets them).
+ * Re-plans reminders on this phone whenever anything relevant changes. Because we cancel and reschedule
+ * on every log, an early log by any caregiver cancels the pending alert.
+ * Routing: each rule names its recipient — the on-duty caregiver (default), everyone, or one person.
  */
 export function useReminderScheduler() {
   const { family, events, members, me, settings } = useKobbi();
-  // a compact signature of what reminders depend on, so unrelated changes don't reschedule
   const sig = [
-    family?.id, family?.baby_birth, me?.id, me?.on_duty, members.map((m) => `${m.id}:${m.on_duty}`).join(','),
+    family?.id, family?.baby_birth, JSON.stringify(family?.prefs ?? {}), me?.id, members.map((m) => `${m.id}:${m.on_duty}:${m.status}`).join(','),
     settings.remindersOn, settings.wakeToFeed,
-    events.find((e) => e.type === 'feed')?.id, events.find((e) => e.type === 'pump')?.id,
+    events.find((e) => e.type === 'feed')?.id, events.find((e) => e.type === 'pump')?.id, events.find((e) => e.type === 'diaper')?.id,
     events.find((e) => e.type === 'sleep')?.id, events.find((e) => e.type === 'sleep')?.ended_at,
   ].join('|');
 
@@ -38,9 +38,14 @@ export function useReminderScheduler() {
     chain = chain
       .then(async () => {
         await cancelReminders();
-        if (!settings.remindersOn || !me) return;
+        if (!settings.remindersOn || !me || me.status === 'pending') return;
         const anyOnDuty = members.some((m) => m.on_duty);
-        if (anyOnDuty && !me.on_duty) return; // off-duty parent sleeps undisturbed
+        const forMe = (r?: ReminderRule) => {
+          const who = r?.recipient ?? 'duty';
+          if (who === 'all') return true;
+          if (who === 'duty') return !anyOnDuty || me.on_duty;
+          return who === me.id;
+        };
         const perm = await Notifications.getPermissionsAsync();
         if (!perm.granted) {
           if (!perm.canAskAgain) return;
@@ -48,10 +53,23 @@ export function useReminderScheduler() {
           if (!r.granted) return;
         }
         const now = Date.now();
-        for (const p of predict(events, family.baby_birth, family.baby_name, settings.wakeToFeed, now)) {
-          if (p.suppressed || p.at <= now + 5000) continue;
+        const plan: { id: string; at: number | null; title: string; body: string }[] = [];
+        const feed = nextFeedAt(family, events, settings.wakeToFeed);
+        const sleeping = events.find((e) => e.type === 'sleep' && !e.ended_at);
+        const feedRule = family.prefs?.feed;
+        if (forMe(feedRule) && !feed.off && !(sleeping && feedRule?.napDefer !== false && !settings.wakeToFeed && !feed.manual))
+          plan.push({ id: 'feed', at: feed.at, title: `${family.baby_name} may be hungry soon 🍼`, body: 'Next milk feed is coming up.' });
+        const dia = nextDiaperAt(family, events);
+        if (forMe(family.prefs?.diaper) && !dia.off && !sleeping) plan.push({ id: 'diaper', at: dia.at, title: 'Diaper check 🧷', body: `Time to check ${family.baby_name}'s diaper.` });
+        if (!anyOnDuty || me.on_duty)
+          for (const p of predict(events, family.baby_birth, family.baby_name, settings.wakeToFeed, now)) {
+            if (p.key === 'feed' || p.suppressed) continue;
+            plan.push({ id: p.key, at: p.at, title: p.title, body: p.body });
+          }
+        for (const p of plan) {
+          if (!p.at || p.at <= now + 5000) continue;
           await Notifications.scheduleNotificationAsync({
-            identifier: REM + p.key,
+            identifier: REM + p.id,
             content: { title: p.title, body: p.body, sound: true },
             trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: new Date(p.at) },
           });

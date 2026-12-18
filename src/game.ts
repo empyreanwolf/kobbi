@@ -3,36 +3,21 @@ import { Ev, Member } from './types';
 const day = (iso: string) => new Date(iso).toDateString();
 const today = () => new Date().toDateString();
 
-export interface Quest {
-  key: string;
-  icon: string;
-  title: string;
-  manual?: boolean; // completed by tapping "Done"
-  done: (evs: Ev[], meId: string | null) => boolean;
-}
-
-const mineToday = (evs: Ev[], meId: string | null) => evs.filter((e) => e.member_id === meId && day(e.started_at) === today());
+export interface Quest { key: string; icon: string; title: string; scope: 'Personal' | 'Family' }
 
 export const QUEST_POOL: Quest[] = [
-  {
-    key: 'water', icon: '💧', title: 'Drink a glass of water during a feed',
-    done: (evs, me) => {
-      const mine = mineToday(evs, me);
-      return mine.some((w) => w.type === 'supplement' && w.subtype === 'Water' &&
-        evs.some((f) => f.type === 'feed' && Math.abs(new Date(f.started_at).getTime() - new Date(w.started_at).getTime()) < 45 * 60_000));
-    },
-  },
-  { key: 'vitamins', icon: '🌿', title: 'Take your vitamins', done: (evs, me) => mineToday(evs, me).some((e) => e.type === 'supplement' && ['Postnatal multi', 'Iron', 'Lecithin'].includes(e.subtype ?? '')) },
-  { key: 'mood', icon: '🌤️', title: 'Log a mood check-in', done: (evs, me) => mineToday(evs, me).some((e) => e.type === 'mood') },
-  { key: 'baton', icon: '🤝', title: 'Pass the baton to your partner', done: (evs) => evs.some((e) => e.type === 'duty' && day(e.started_at) === today()) },
-  { key: 'cuddle', icon: '🫶', title: 'Skin-to-skin cuddle', manual: true, done: (evs, me) => mineToday(evs, me).some((e) => e.type === 'quest' && e.subtype === 'cuddle') },
-  { key: 'outside', icon: '🌳', title: 'Step outside for 5 minutes', manual: true, done: (evs, me) => mineToday(evs, me).some((e) => e.type === 'quest' && e.subtype === 'outside') },
-  { key: 'song', icon: '🎵', title: 'Sing or read to baby', manual: true, done: (evs, me) => mineToday(evs, me).some((e) => e.type === 'quest' && e.subtype === 'song') },
+  { key: 'water', icon: '💧', title: 'Drink a glass of water', scope: 'Personal' },
+  { key: 'break', icon: '🧘', title: 'Take a short break', scope: 'Personal' },
+  { key: 'thank', icon: '💌', title: 'Thank a caregiver', scope: 'Family' },
+  { key: 'outside', icon: '🌳', title: 'Step outside for 5 minutes', scope: 'Personal' },
+  { key: 'cuddle', icon: '🫶', title: 'Skin-to-skin cuddle', scope: 'Family' },
+  { key: 'song', icon: '🎵', title: 'Sing or read to baby', scope: 'Family' },
+  { key: 'plan', icon: '🗓️', title: "Plan tonight's handover together", scope: 'Family' },
+  { key: 'snack', icon: '🍎', title: 'Eat a proper snack', scope: 'Personal' },
 ];
 
-/** 3 quests per day, rotated by date. Pick any 1 or 2 — never punished for missing. */
-export function todaysQuests(): Quest[] {
-  const d = new Date();
+/** 3 little tasks per day, rotated by date. One is enough; skipping never loses progress. */
+export function todaysQuests(d = new Date()): Quest[] {
   const seed = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
   const out: Quest[] = [];
   for (let i = 0; out.length < 3; i++) {
@@ -42,41 +27,47 @@ export function todaysQuests(): Quest[] {
   return out;
 }
 
-/** Building Bricks: every feed = 1 brick regardless of type/volume (no supply shaming) + quest bonuses. */
-export function bricks(evs: Ev[], members: Member[]) {
-  const feeds = evs.filter((e) => e.type === 'feed').length;
-  // quest bonus: per member per day, 1 quest = +2, 2+ = +5 (computed from logged quest-like activity)
-  const days = new Map<string, Set<string>>();
-  for (const e of evs) {
-    const k = `${e.member_id}|${day(e.started_at)}`;
-    let tag: string | null = null;
-    if (e.type === 'mood') tag = 'mood';
-    else if (e.type === 'quest') tag = e.subtype ?? 'q';
-    else if (e.type === 'duty') tag = 'baton';
-    else if (e.type === 'supplement' && ['Postnatal multi', 'Iron', 'Lecithin'].includes(e.subtype ?? '')) tag = 'vitamins';
-    else if (e.type === 'supplement' && e.subtype === 'Water') tag = 'water';
-    if (!tag) continue;
-    if (!days.has(k)) days.set(k, new Set());
-    days.get(k)!.add(tag);
-  }
-  let bonus = 0;
-  days.forEach((s) => (bonus += s.size >= 2 ? 5 : 2));
-  return feeds + bonus;
-}
+export const questDone = (evs: Ev[], key: string, meId: string | null) =>
+  evs.find((e) => e.type === 'quest' && e.subtype === key && e.member_id === meId && day(e.started_at) === today());
 
-export const DECOR = [
-  { at: 0, icon: '🛏️', name: 'Cozy crib' },
-  { at: 10, icon: '🪴', name: 'Potted plant' },
-  { at: 25, icon: '🧸', name: 'Teddy bear' },
-  { at: 45, icon: '🖼️', name: 'Family portrait' },
-  { at: 70, icon: '🪟', name: 'Nursery window' },
-  { at: 100, icon: '🛋️', name: 'Reading nook' },
-  { at: 140, icon: '🌈', name: 'Rainbow mobile' },
-  { at: 190, icon: '🏮', name: 'Night lantern' },
-  { at: 250, icon: '🐣', name: 'Garden chicks' },
-  { at: 320, icon: '🏡', name: 'Garden cottage' },
-  { at: 400, icon: '🎠', name: 'Little carousel' },
+export interface BrickLine { at: string; n: number; why: string; member_id: string | null }
+
+/** Building bricks: every completed feed = 1 brick whatever the milk type or amount (no supply ranking),
+ *  each little task = +2 (max 3 a day per person). Decorations spend bricks; lifetime earnings never drop. */
+export function brickLedger(evs: Ev[]) {
+  const lines: BrickLine[] = [];
+  const perDay = new Map<string, number>();
+  let spent = 0;
+  for (const e of evs) {
+    if (e.type === 'feed') lines.push({ at: e.started_at, n: 1, why: 'Feed', member_id: e.member_id });
+    else if (e.type === 'quest' && e.subtype?.startsWith('decor:')) spent += e.data?.cost ?? 0;
+    else if (e.type === 'quest') {
+      const k = `${e.member_id}|${day(e.started_at)}`;
+      const c = perDay.get(k) ?? 0;
+      if (c < 3) {
+        perDay.set(k, c + 1);
+        lines.push({ at: e.started_at, n: 2, why: QUEST_POOL.find((q) => q.key === e.subtype)?.title ?? 'Little task', member_id: e.member_id });
+      }
+    }
+  }
+  const earned = lines.reduce((a, l) => a + l.n, 0);
+  return { earned, spent, available: Math.max(0, earned - spent), lines };
+}
+export const bricks = (evs: Ev[], _m?: Member[]) => brickLedger(evs).earned;
+
+export interface Decor { key: string; icon: string; name: string; cost: number }
+export const DECOR: Decor[] = [
+  { key: 'teddy', icon: '🧸', name: 'Teddy bear', cost: 15 },
+  { key: 'planter', icon: '🪴', name: 'Planter', cost: 20 },
+  { key: 'rug', icon: '🟫', name: 'Soft rug', cost: 25 },
+  { key: 'mobile', icon: '🎐', name: 'Cot mobile', cost: 30 },
+  { key: 'lamp', icon: '🏮', name: 'Night lamp', cost: 35 },
+  { key: 'bookshelf', icon: '📚', name: 'Bookshelf', cost: 40 },
+  { key: 'frame', icon: '🖼️', name: 'Family portrait', cost: 50 },
+  { key: 'garden', icon: '🌷', name: 'Window garden', cost: 60 },
+  { key: 'rainbow', icon: '🌈', name: 'Rainbow wall', cost: 90 },
 ];
+export const placedDecor = (evs: Ev[]) => new Set(evs.filter((e) => e.type === 'quest' && e.subtype?.startsWith('decor:')).map((e) => e.subtype!.slice(6)));
 
 /** Weekly blooms: 5 of 7 care days blooms a flower (no broken streaks). O(events + weeks). */
 export function blooms(evs: Ev[], birth: string) {

@@ -1,4 +1,5 @@
-import { Ev } from './types';
+import { Ev, Family } from './types';
+const Hh = 3600_000;
 
 const H = 3600_000;
 const M = 60_000;
@@ -103,3 +104,25 @@ export function fmtDur(ms: number) {
 }
 
 export const isNight = (d = new Date()) => d.getHours() >= 21 || d.getHours() < 6;
+
+/* ---------------- reminders shown on Home (and scheduled by notify.ts) ---------------- */
+export function nextFeedAt(f: Family, evs: Ev[], wakeToFeed: boolean): { at: number | null; off: boolean; manual: boolean } {
+  const rule = f.prefs?.feed ?? {};
+  if (rule.off) return { at: null, off: true, manual: false };
+  const lastFeed = evs.find((e) => e.type === 'feed');
+  if (rule.snoozeUntil && new Date(rule.snoozeUntil).getTime() > Date.now()) return { at: new Date(rule.snoozeUntil).getTime(), off: false, manual: true };
+  // a manual time stays until a feed is saved after it was set (early log cancels it)
+  if (rule.at && (!lastFeed || rule.earlyCancel === false || new Date(lastFeed.started_at).getTime() < new Date((rule as any).setAt ?? 0).getTime()))
+    return { at: new Date(rule.at).getTime(), off: false, manual: true };
+  const p = predict(evs, f.baby_birth, f.baby_name, wakeToFeed).find((x) => x.key === 'feed');
+  return { at: p?.at ?? null, off: false, manual: false };
+}
+export function nextDiaperAt(f: Family, evs: Ev[]): { at: number | null; off: boolean } {
+  const rule = f.prefs?.diaper ?? {};
+  if (rule.off) return { at: null, off: true };
+  if (rule.snoozeUntil && new Date(rule.snoozeUntil).getTime() > Date.now()) return { at: new Date(rule.snoozeUntil).getTime(), off: false };
+  const last = evs.find((e) => e.type === 'diaper');
+  if (!last) return { at: null, off: false };
+  return { at: new Date(last.started_at).getTime() + (rule.everyH ?? 3) * Hh, off: false };
+}
+

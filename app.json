@@ -2,17 +2,19 @@
   "expo": {
     "name": "Kobbi",
     "slug": "kobbi",
-    "version": "1.4.0",
+    "version": "2.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.inkmaginary.kobbi",
-      "buildNumber": "8",
+      "buildNumber": "9",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Kobbi uses your location to show nearby pediatricians and urgent care.",
-        "NSPhotoLibraryUsageDescription": "Kobbi uses your photos for milestone portraits."
+        "NSPhotoLibraryUsageDescription": "Kobbi uses your photos for milestone portraits.",
+        "NSCameraUsageDescription": "Kobbi uses the camera for invitation QR codes, photos and the spare-phone baby monitor.",
+        "NSFaceIDUsageDescription": "Kobbi can lock your private journal with Face ID."
       }
     },
     "android": {
@@ -24,7 +26,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.inkmaginary.kobbi",
-      "versionCode": 8
+      "versionCode": 9
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -42,7 +44,21 @@
           "color": "#D9A46C"
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Kobbi uses the camera for invitation QR codes, photos and the spare-phone baby monitor.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Kobbi can lock your private journal with Face ID."
+        }
+      ]
     ],
     "runtimeVersion": {
       "policy": "fingerprint"

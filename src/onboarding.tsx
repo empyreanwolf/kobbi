@@ -1,0 +1,422 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { Image, Linking, Platform, Pressable, Text, TextInput, View } from 'react-native';
+import * as ImagePicker from 'expo-image-picker';
+import { CameraView, useCameraPermissions } from 'expo-camera';
+import { cloud, useKobbi } from './store';
+import { useNav, Page } from './nav';
+import { Btn, Card, Chip, DateTimeSheet, Field, Link, ListRow, MonthGrid, Row, Seg, Sheet, T, fmtDate, useTheme } from './ui';
+import { AVATAR_COLORS, LABELS } from './theme';
+import { ART } from './avatar';
+import { savePhoto } from './photos';
+
+const TERMS_URL = 'https://kobbi-five.vercel.app/terms.html';
+const PRIVACY_URL = 'https://kobbi-five.vercel.app/privacy.html';
+
+function Progress({ step, of }: { step: number; of: number }) {
+  const t = useTheme();
+  return (
+    <View style={{ flexDirection: 'row', gap: 6, marginBottom: 6 }} accessibilityLabel={`Step ${step} of ${of}`}>
+      {Array.from({ length: of }, (_, i) => (
+        <View key={i} style={{ flex: 1, height: 4, borderRadius: 2, backgroundColor: i < step ? t.ink : t.border }} />
+      ))}
+    </View>
+  );
+}
+
+function Hero({ size = 170 }: { size?: number }) {
+  return (
+    <Row style={{ justifyContent: 'center', alignItems: 'flex-end', gap: 0, marginVertical: 8 }}>
+      <Image source={ART.mama.src} style={{ width: size * ART.mama.ratio, height: size }} resizeMode="contain" />
+      <Image source={ART.baby.src} style={{ width: size * 0.45 * ART.baby.ratio, height: size * 0.45, marginLeft: -18, marginBottom: 20 }} resizeMode="contain" />
+      <Image source={ART.dada.src} style={{ width: size * ART.dada.ratio, height: size }} resizeMode="contain" />
+    </Row>
+  );
+}
+
+const mask = (e: string) => e.replace(/^(.)(.*)(@.*)$/, (_, a, b, c) => a + '•'.repeat(Math.min(3, b.length)) + c);
+export const codeFromText = (x: string) => {
+  const m = x.match(/[?&]join=([A-Za-z0-9]{6})/) ?? x.match(/\b([A-Za-z0-9]{6})\b/);
+  return m ? m[1].toUpperCase() : x.trim().toUpperCase();
+};
+/** A join code passed in a link (?join=ABC123). */
+export function linkJoinCode() {
+  if (Platform.OS === 'web' && typeof window !== 'undefined') {
+    const m = window.location.search.match(/[?&]join=([A-Za-z0-9]{6})/);
+    return m ? m[1].toUpperCase() : null;
+  }
+  return null;
+}
+
+type Step = 'welcome' | 'intro' | 'account' | 'verify' | 'family' | 'baby' | 'join';
+
+/** Everything before the family is ready: welcome, account, family setup. */
+export function Onboarding() {
+  const k = useKobbi();
+  const signedIn = !!k.user;
+  const [step, setStep] = useState<Step>(signedIn ? 'family' : 'welcome');
+  const [mode, setMode] = useState<'signup' | 'login'>('signup');
+  const [email, setEmail] = useState('');
+  const [label, setLabel] = useState('');
+  const [name, setName] = useState('');
+  const [busy, setBusy] = useState(false);
+  const joinCode = useRef(linkJoinCode());
+
+  useEffect(() => {
+    if (signedIn && (step === 'welcome' || step === 'intro' || step === 'account' || step === 'verify')) setStep(joinCode.current ? 'family' : 'family');
+  }, [signedIn]);
+
+  if (k.joinPending) return <Waiting />;
+
+  if (step === 'welcome')
+    return (
+      <Page>
+        <Progress step={1} of={4} />
+        <T bold size={34} style={{ marginTop: 20 }}>Kobbi</T>
+        <Hero />
+        <T bold size={24}>Every little moment, together.</T>
+        <T sub>A shared space for your growing family.</T>
+        <Btn testID="get-started" label="Get started" onPress={() => setStep('intro')} />
+        <Btn label="Log in" kind="ghost" onPress={() => { setMode('login'); setStep('account'); }} />
+      </Page>
+    );
+
+  if (step === 'intro')
+    return (
+      <Page>
+        <Progress step={2} of={4} />
+        <T bold size={26} style={{ marginTop: 20 }}>Welcome to Kobbi</T>
+        <Hero size={150} />
+        <T bold size={20}>A little help, every day.</T>
+        <T sub>Log feeds, sleep and diapers in a tap. Everyone in the family sees what happened and what comes next — and who's on duty.</T>
+        <Btn label="Next" onPress={() => { setMode('signup'); setStep('account'); }} />
+        <Link label="Skip introduction" onPress={() => { setMode('signup'); setStep('account'); }} />
+      </Page>
+    );
+
+  if (step === 'account')
+    return (
+      <Page>
+        <Progress step={3} of={4} />
+        <T bold size={26}>{mode === 'signup' ? 'Your account' : 'Account sign-in'}</T>
+        <Seg options={[['signup', 'Sign up'], ['login', 'Log in']]} value={mode} onChange={setMode} />
+        <T sub size={13}>Each caregiver uses their own account, so private settings stay with the right person.</T>
+        <Btn label=" Continue with Apple" kind="ghost" onPress={() => k.say('Apple sign-in arrives with the App Store version. Use email for now.')} />
+        <Btn label="Continue with Google" kind="ghost" onPress={() => k.say('Google sign-in arrives with the Play Store version. Use email for now.')} />
+        <T sub size={13}>Or use email</T>
+        <Field testID="email" label="Email address" placeholder="name@example.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+        <T sub size={12}>We'll email you a 6-digit code — no password to remember.</T>
+        <Row style={{ justifyContent: 'center', gap: 18 }}>
+          <Link label="Terms of Use" onPress={() => Linking.openURL(TERMS_URL)} />
+          <Link label="Privacy Policy" onPress={() => Linking.openURL(PRIVACY_URL)} />
+        </Row>
+        <Btn
+          testID="send-code"
+          label={busy ? 'Sending…' : 'Continue'}
+          disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())}
+          onPress={async () => {
+            setBusy(true);
+            const ok = await k.sendCode(email, mode);
+            setBusy(false);
+            if (ok) setStep('verify');
+          }}
+        />
+        {cloud ? <Link label="Try first as a guest (you can add email later)" onPress={() => k.continueAsGuest()} /> : null}
+        <Link label="‹ Back" onPress={() => setStep('welcome')} />
+      </Page>
+    );
+
+  if (step === 'verify') return <Verify email={email} mode={mode} onBack={() => setStep('account')} />;
+
+  if (step === 'family')
+    return (
+      <Page>
+        <Progress step={4} of={4} />
+        <T bold size={26}>Your family</T>
+        <T bold>Who are you to baby?</T>
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+          {LABELS.map((l) => <Chip key={l} label={l} on={label === l} onPress={() => setLabel(l)} />)}
+        </View>
+        {label ? <T sub size={13}>Selected · {label} · You can change this later</T> : null}
+        <Field testID="your-name" label="Your first name" placeholder="e.g. Daniel" value={name} onChangeText={setName} />
+        <T sub size={12}>Your relationship personalises greetings. Access is granted separately by a family admin.</T>
+        <Btn testID="create-family" label="Create a family" disabled={!label || !name.trim()} onPress={() => setStep('baby')} />
+        <Btn testID="join-family" label="Join a family" kind="ghost" disabled={!label || !name.trim()} onPress={() => setStep('join')} />
+        <Link label="Log out" onPress={() => k.signOut()} />
+      </Page>
+    );
+
+  if (step === 'baby') return <AddBaby name={name.trim()} label={label} onBack={() => setStep('family')} />;
+  return <JoinFamily name={name.trim()} label={label} initial={joinCode.current} onBack={() => setStep('family')} />;
+}
+
+function Verify({ email, mode, onBack, link }: { email: string; mode: 'signup' | 'login' | 'link'; onBack: () => void; link?: boolean }) {
+  const k = useKobbi();
+  const t = useTheme();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [wait, setWait] = useState(45);
+  const input = useRef<any>(null);
+  useEffect(() => {
+    const id = setInterval(() => setWait((w) => Math.max(0, w - 1)), 1000);
+    return () => clearInterval(id);
+  }, []);
+  const verify = async (c = code) => {
+    if (c.length < 6) return;
+    setBusy(true);
+    await k.verifyCode(email, c, mode);
+    setBusy(false);
+  };
+  return (
+    <Page>
+      <T bold size={26}>Verify your email</T>
+      <T bold>Check your inbox</T>
+      <T sub>Sent to {mask(email)}</T>
+      <T>Enter the six-digit code</T>
+      <Pressable onPress={() => input.current?.focus()} style={{ flexDirection: 'row', gap: 8, justifyContent: 'center' }}>
+        {Array.from({ length: 6 }, (_, i) => (
+          <View key={i} style={{ width: 46, height: 56, borderRadius: 12, borderWidth: 1.5, borderColor: i === code.length ? t.ink : t.border, backgroundColor: t.card, alignItems: 'center', justifyContent: 'center' }}>
+            <Text style={{ color: t.text, fontSize: 24, fontWeight: '800' }}>{code[i] ?? ''}</Text>
+          </View>
+        ))}
+      </Pressable>
+      <TextInput
+        testID="otp"
+        ref={input}
+        autoFocus
+        value={code}
+        onChangeText={(x) => {
+          const c = x.replace(/\D/g, '').slice(0, 8);
+          setCode(c);
+          if (c.length === 6) verify(c);
+        }}
+        keyboardType="number-pad"
+        textContentType="oneTimeCode"
+        autoComplete="one-time-code"
+        style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }}
+      />
+      <T sub size={13} center>Use the latest code only.</T>
+      <Btn testID="verify" label={busy ? 'Checking…' : 'Verify email'} disabled={busy || code.length < 6} onPress={() => verify()} />
+      <Row style={{ justifyContent: 'center', gap: 20 }}>
+        <Link label={wait ? `Resend code (${wait}s)` : 'Resend code'} onPress={async () => {
+          if (wait) return;
+          const ok = mode === 'link' ? await k.linkEmail(email) : await k.sendCode(email, mode === 'login' ? 'login' : 'signup');
+          if (ok) {
+            setWait(60);
+            k.say('A new code is on its way');
+          }
+        }} />
+        <Link label="Change email" onPress={onBack} />
+      </Row>
+    </Page>
+  );
+}
+export { Verify };
+
+function AddBaby({ name, label, onBack }: { name: string; label: string; onBack: () => void }) {
+  const k = useKobbi();
+  const nav = useNav();
+  const [baby, setBaby] = useState('');
+  const [birth, setBirth] = useState<Date | null>(null);
+  const [sex, setSex] = useState<'male' | 'female' | null>(null);
+  const [weight, setWeight] = useState('');
+  const [length, setLength] = useState('');
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [cal, setCal] = useState(false);
+  const [month, setMonth] = useState(new Date());
+  const [busy, setBusy] = useState(false);
+  const w = weight ? Number(weight.replace(',', '.')) : null;
+  const l = length ? Number(length.replace(',', '.')) : null;
+  const bad = (w !== null && (isNaN(w) || w < 0.3 || w > 8)) || (l !== null && (isNaN(l) || l < 20 || l > 70));
+  return (
+    <Page>
+      <T bold size={26}>Add your baby</T>
+      <Field testID="baby-name" label="Baby's name or nickname" placeholder="e.g. Noah" value={baby} onChangeText={setBaby} />
+      <ListRow testID="dob" title="Date of birth" sub={birth ? fmtDate(birth) : 'Choose a date'} onPress={() => setCal(true)} />
+      <T sub size={13}>Sex at birth · optional, used only for WHO growth charts</T>
+      <Row>
+        <Chip label="Boy" on={sex === 'male'} onPress={() => setSex(sex === 'male' ? null : 'male')} />
+        <Chip label="Girl" on={sex === 'female'} onPress={() => setSex(sex === 'female' ? null : 'female')} />
+      </Row>
+      <Field label="Birth weight · Optional" placeholder="Add weight in kg, e.g. 3.2" value={weight} onChangeText={setWeight} keyboardType="decimal-pad" />
+      <Field label="Birth length · Optional" placeholder="Add length in cm, e.g. 50" value={length} onChangeText={setLength} keyboardType="decimal-pad" />
+      {bad ? <T sub size={13}>Check the numbers: weight in kg (e.g. 3.2), length in cm (e.g. 50).</T> : null}
+      <Row>
+        {photo ? <Image source={{ uri: photo }} style={{ width: 64, height: 64, borderRadius: 32 }} /> : null}
+        <Btn kind="soft" label={photo ? 'Change photo' : 'Add a profile photo'} style={{ flex: 1 }} onPress={async () => {
+          const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
+          if (!r.canceled) setPhoto(r.assets[0].uri);
+        }} />
+      </Row>
+      <Btn
+        testID="save-baby"
+        label={busy ? 'Saving…' : 'Save baby profile'}
+        disabled={busy || !baby.trim() || !birth || bad}
+        onPress={async () => {
+          setBusy(true);
+          const b = birth!;
+          const iso = `${b.getFullYear()}-${String(b.getMonth() + 1).padStart(2, '0')}-${String(b.getDate()).padStart(2, '0')}`;
+          const ok = await k.createFamily({ babyName: baby.trim(), birth: iso, sex, weight: w, length: l, name, label, color: AVATAR_COLORS[LABELS.indexOf(label) % AVATAR_COLORS.length] });
+          setBusy(false);
+          if (ok) nav.push('setupComplete', { photo });
+        }}
+      />
+      <Link label="‹ Back" onPress={onBack} />
+      <Sheet visible={cal} title="Date of birth" onClose={() => setCal(false)}>
+        <MonthGrid month={month} onMonth={setMonth} selected={birth} onSelect={(d) => {
+          const sixYears = Date.now() - 6 * 365.25 * 86400000;
+          if (d.getTime() < sixYears) return k.say('Kobbi is for babies and toddlers under 6.');
+          setBirth(d);
+          setCal(false);
+        }} />
+        <T sub size={12} center>Tap ‹ to go back a month.</T>
+      </Sheet>
+    </Page>
+  );
+}
+
+function JoinFamily({ name, label, initial, onBack }: { name: string; label: string; initial: string | null; onBack: () => void }) {
+  const k = useKobbi();
+  const [how, setHow] = useState<'scan' | 'code'>(initial ? 'code' : 'code');
+  const [code, setCode] = useState(initial ?? '');
+  const [prev, setPrev] = useState<any>(null);
+  const [busy, setBusy] = useState(false);
+  const check = async (c = code) => {
+    const cc = codeFromText(c);
+    if (cc.length !== 6) return;
+    setCode(cc);
+    setBusy(true);
+    setPrev(await k.previewInvite(cc));
+    setBusy(false);
+  };
+  useEffect(() => {
+    if (initial) check(initial);
+  }, []);
+  return (
+    <Page>
+      <T bold size={26}>Join a family</T>
+      <Seg options={[['scan', 'Scan QR code'], ['code', 'Enter code']]} value={how} onChange={(x) => { setHow(x); setPrev(null); }} />
+      {how === 'scan' ? (
+        <QrScanner onCode={(x) => { setHow('code'); check(x); }} />
+      ) : (
+        <>
+          <Field testID="join-code" label="Invitation code" placeholder="6 characters" autoCapitalize="characters" maxLength={40} value={code} onChangeText={(x) => { setCode(x); setPrev(null); }} />
+          <Btn testID="check-code" label={busy ? 'Checking…' : 'Check invitation'} kind="soft" disabled={busy || codeFromText(code).length !== 6} onPress={() => check()} />
+        </>
+      )}
+      {prev ? (
+        prev.ok ? (
+          <Card>
+            <T bold size={18}>Invitation from {prev.from_label}</T>
+            <T sub>No baby details until approved</T>
+            <T bold>Proposed access</T>
+            <T>{prev.role === 'view' ? 'View only' : 'Caregiver · can log care'}{prev.camera ? ' · Camera access' : ' · No camera or private notes'}</T>
+            <T sub size={12}>Only accept invitations you expected. An admin must approve your request before you see anything.</T>
+            <Row>
+              <Btn label="Decline" kind="ghost" style={{ flex: 1 }} onPress={() => { setPrev(null); setCode(''); }} />
+              <Btn testID="request-access" label="Request access" style={{ flex: 1 }} disabled={busy} onPress={async () => {
+                setBusy(true);
+                await k.requestJoin(code, name, label, AVATAR_COLORS[LABELS.indexOf(label) % AVATAR_COLORS.length], prev);
+                setBusy(false);
+              }} />
+            </Row>
+          </Card>
+        ) : (
+          <Card><T>{prev.reason ?? 'This invitation is not valid.'}</T></Card>
+        )
+      ) : null}
+      <Link label="‹ Back" onPress={onBack} />
+    </Page>
+  );
+}
+
+export function QrScanner({ onCode }: { onCode: (x: string) => void }) {
+  const [perm, ask] = useCameraPermissions();
+  const done = useRef(false);
+  if (!perm) return <T sub>Loading camera…</T>;
+  if (!perm.granted)
+    return (
+      <Card>
+        <T>Kobbi needs the camera only to read the invitation QR code.</T>
+        <Btn label="Allow camera" onPress={ask} />
+      </Card>
+    );
+  return (
+    <View style={{ height: 300, borderRadius: 20, overflow: 'hidden' }}>
+      <CameraView
+        style={{ flex: 1 }}
+        facing="back"
+        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+        onBarcodeScanned={({ data }) => {
+          if (done.current) return;
+          done.current = true;
+          onCode(data);
+        }}
+      />
+    </View>
+  );
+}
+
+function Waiting() {
+  const k = useKobbi();
+  const jp = k.joinPending!;
+  return (
+    <Page>
+      <T bold size={26}>Request sent</T>
+      <Hero size={130} />
+      <Card>
+        <T bold>Waiting for {jp.from_label ?? 'the family admin'} to approve</T>
+        <T sub>You'll see the family as soon as your request is approved. Nothing about the baby is shown before then.</T>
+        <T sub size={13}>Joining as {jp.member.label} · {jp.member.role === 'view' ? 'View only' : 'Caregiver'}</T>
+      </Card>
+      <Btn label="Check again" kind="soft" onPress={() => k.refresh()} />
+      <Btn label="Cancel request" kind="ghost" onPress={() => k.cancelJoin()} />
+      <Link label="Log out" onPress={() => k.signOut()} />
+    </Page>
+  );
+}
+
+/** After creating a family. */
+export function SetupComplete() {
+  const k = useKobbi();
+  const nav = useNav();
+  const photo = nav.params?.photo as string | null;
+  useEffect(() => {
+    if (photo && k.family) savePhoto(photo, k.family.id).then((p) => k.updateFamily({ baby_photo: p })).catch(() => {});
+  }, []);
+  return (
+    <Page>
+      <T bold size={26}>You're all set</T>
+      <Hero size={140} />
+      <T bold>Your family space is ready.</T>
+      <T sub>Ready for your first record?</T>
+      <Btn kind="soft" label="Personalise my avatar" onPress={() => nav.replace('avatar')} />
+      <Btn kind="soft" label="Invite a caregiver" onPress={() => nav.replace('invite')} />
+      <Btn kind="soft" label="Set up reminders" onPress={() => nav.replace('features')} />
+      <Btn testID="go-home" label="Go to Home" onPress={() => nav.reset('home')} />
+    </Page>
+  );
+}
+
+/** Me → add email to a guest account. */
+export function LinkEmail() {
+  const k = useKobbi();
+  const nav = useNav();
+  const [email, setEmail] = useState('');
+  const [sent, setSent] = useState(false);
+  useEffect(() => {
+    if (sent && k.user && !k.user.anon) {
+      k.say('Email added — your account is saved');
+      nav.pop();
+    }
+  }, [k.user?.anon]);
+  if (sent) return <Verify email={email} mode="link" onBack={() => setSent(false)} />;
+  return (
+    <Page>
+      <T bold size={24}>Save your account</T>
+      <T sub>You're using Kobbi as a guest. Add your email so you can log in on another phone and join the Parent Village.</T>
+      <Field label="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="name@example.com" />
+      <Btn label="Send code" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())} onPress={async () => { if (await k.linkEmail(email)) setSent(true); }} />
+      <Link label="‹ Back" onPress={nav.pop} />
+    </Page>
+  );
+}

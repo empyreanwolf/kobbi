@@ -3,7 +3,7 @@ import React, { createContext, useCallback, useContext, useEffect, useMemo, useR
 import { AppState } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
-import { Ev, Family, Member, Settings } from './types';
+import { Ev, Family, FamilyPrefs, Handover, Member, Settings } from './types';
 import { SUPABASE_URL as SB_URL, SUPABASE_KEY as SB_KEY } from './config';
 
 export const cloud = !!(SB_URL && SB_KEY);
@@ -12,8 +12,9 @@ export const sb: SupabaseClient | null = cloud
   : null;
 
 const LOCAL_KEY = 'kobbi:local:v1';
-const SETTINGS_KEY = 'kobbi:settings:v1';
+const SETTINGS_KEY = 'kobbi:settings:v2';
 const OUTBOX_KEY = 'kobbi:outbox:v1';
+const JOIN_KEY = 'kobbi:join:v1';
 
 /** RFC4122 v4 id, generated on the device so a log shows instantly and survives being offline. */
 export const uuid = () =>
@@ -25,11 +26,15 @@ export const uuid = () =>
 const isNetErr = (e: any) => /fetch|network|timeout|offline|Load failed|ECONN/i.test(String(e?.message ?? e));
 
 /** Turn raw database errors into something a tired parent can read. */
-function friendly(e: any) {
+export function friendly(e: any) {
   const m = String(e?.message ?? e);
-  if (/row-level security|permission denied/i.test(m)) return "You don't have permission to do that in this family.";
-  if (/Invite code not found/i.test(m)) return 'That invite code was not found. Check the 6 letters and try again.';
-  if (/anonymous sign-ins are disabled/i.test(m)) return 'Sign-in is temporarily unavailable. Please try again later.';
+  if (/row-level security|permission denied/i.test(m)) return "You don't have permission to do that.";
+  if (/Invite code not found/i.test(m)) return 'That invite code was not found. Check the 6 characters and try again.';
+  if (/anonymous sign-ins are disabled/i.test(m)) return 'Guest sign-in is unavailable. Please use your email.';
+  if (/Token has expired|otp.*(expired|invalid)|invalid.*(otp|token)/i.test(m)) return 'That code is wrong or has expired. Use the latest code, or tap Resend code.';
+  if (/rate limit|too many|security purposes/i.test(m)) return 'Too many tries. Please wait a minute and try again.';
+  if (/Signups not allowed|User not found/i.test(m)) return 'No account found for that email. Choose Sign up instead.';
+  if (/Error sending|smtp|email.*not.*authorized|not authorized to send/i.test(m)) return "We couldn't send the email right now. Please try again later, or continue as a guest.";
   if (isNetErr(e)) return "You're offline — your logs are saved on this phone and will sync when you're back online.";
   return m;
 }
@@ -39,43 +44,79 @@ type Op =
   | { op: 'update'; id: string; patch: Partial<Ev> }
   | { op: 'delete'; id: string };
 
+export interface AuthUser { id: string; email: string | null; anon: boolean }
+export interface PendingJoin { family_id: string; member: Member; from_label?: string; role?: string }
+
 interface State {
   ready: boolean;
+  user: AuthUser | null;
   family: Family | null;
   members: Member[];
   events: Ev[]; // sorted newest first
+  handovers: Handover[];
   meId: string | null;
+  joinPending: PendingJoin | null;
   settings: Settings;
   error: string | null;
+  toast: string | null;
   pending: number; // writes waiting to sync
+  isMod: boolean;
 }
+
+export interface InviteOpts { label: string; invitee?: string; role: 'full' | 'view'; camera: boolean; hours: number }
 
 interface Api extends State {
   me: Member | undefined;
   canLog: boolean;
-  createFamily(babyName: string, birth: string, sex: 'male' | 'female', name: string, label: string, color: string): Promise<void>;
+  isAdmin: boolean;
+  onDuty: Member | undefined;
+  // auth
+  sendCode(email: string, mode: 'signup' | 'login'): Promise<boolean>;
+  verifyCode(email: string, code: string, mode: 'signup' | 'login' | 'link'): Promise<boolean>;
+  linkEmail(email: string): Promise<boolean>;
+  continueAsGuest(): Promise<void>;
+  signOut(): Promise<void>;
+  deleteAccount(): Promise<boolean>;
+  // family
+  createFamily(p: { babyName: string; birth: string; sex: 'male' | 'female' | null; weight?: number | null; length?: number | null; name: string; label: string; color: string }): Promise<boolean>;
+  previewInvite(code: string): Promise<any>;
+  requestJoin(code: string, name: string, label: string, color: string, preview?: any): Promise<boolean>;
+  cancelJoin(): Promise<void>;
   updateMe(p: Partial<Member>): Promise<void>;
   updateFamily(p: Partial<Family>): Promise<void>;
-  joinFamily(code: string, name: string, label: string, color: string): Promise<void>;
-  addEvent(e: Omit<Ev, 'id' | 'family_id' | 'member_id'>): Promise<Ev | undefined>;
+  updatePrefs(p: Partial<FamilyPrefs>): Promise<void>;
+  setMember(id: string, p: Partial<Member>): Promise<boolean>;
+  removeMember(id: string): Promise<boolean>;
+  createInvite(o: InviteOpts): Promise<{ code: string; expires_at: string; id: string } | null>;
+  listInvites(): Promise<any[]>;
+  revokeInvite(id: string): Promise<void>;
+  // records
+  addEvent(e: Omit<Ev, 'id' | 'family_id' | 'member_id'> & { id?: string }): Promise<Ev | undefined>;
   updateEvent(id: string, patch: Partial<Ev>): Promise<void>;
   deleteEvent(id: string): Promise<void>;
-  setDuty(on: boolean): Promise<void>;
-  setRole(memberId: string, role: Member['role']): Promise<void>;
+  // duty
+  takeDuty(): Promise<void>;
+  requestHandover(toMember: string, note: string): Promise<boolean>;
+  cancelHandover(id: string): Promise<void>;
+  respondHandover(id: string, accept: boolean): Promise<boolean>;
+  // misc
   setSettings(p: Partial<Settings>): void;
-  resetLocal(): Promise<void>;
   refresh(): Promise<void>;
   clearError(): void;
+  say(msg: string): void;
+  fail(e: unknown): void;
 }
 
 const Ctx = createContext<Api | null>(null);
 export const useKobbi = () => useContext(Ctx)!;
 
 const sortEv = (a: Ev[]) => [...a].sort((x, y) => y.started_at.localeCompare(x.started_at));
-export const QUICK = ['nursing', 'bottle', 'pump', 'sleep', 'wet', 'dirty', 'both', 'supplement'];
-const defaultSettings: Settings = { theme: 'oat', wakeToFeed: true, remindersOn: true, stashOn: false, largeText: false, hidden: [], order: QUICK, emergency: '995', hiddenModules: [] };
+export const defaultSettings: Settings = {
+  theme: 'oat', night: 'auto', nightFrom: 21, nightTo: 6, contrast: false, reduceMotion: false, largeText: false,
+  shortcuts: ['feed', 'diaper', 'pump'], wakeToFeed: true, remindersOn: true, stashOn: false, monitorOn: true, questsOn: true,
+  pumpInMore: true, solidsOn: true, lockPrivate: false, emergency: '995', readAt: 0, dismissedTips: [],
+};
 
-/** Fetch every event for the family (Supabase returns at most 1000 rows per request). */
 async function fetchAllEvents(familyId: string) {
   const all: Ev[] = [];
   for (let from = 0; ; from += 1000) {
@@ -87,12 +128,21 @@ async function fetchAllEvents(familyId: string) {
   return all;
 }
 
+const toUser = (u: any): AuthUser | null => (u ? { id: u.id, email: u.email ?? null, anon: !!u.is_anonymous } : null);
+const empty = { family: null, members: [], events: [], handovers: [], meId: null, joinPending: null } as const;
+
 export function KobbiProvider({ children }: { children: React.ReactNode }) {
-  const [s, setS] = useState<State>({ ready: false, family: null, members: [], events: [], meId: null, settings: defaultSettings, error: null, pending: 0 });
+  const [s, setS] = useState<State>({ ready: false, user: null, ...empty, members: [], events: [], handovers: [], settings: defaultSettings, error: null, toast: null, pending: 0, isMod: false });
   const ref = useRef(s);
   ref.current = s;
   const patch = useCallback((p: Partial<State> | ((st: State) => Partial<State>)) => setS((st) => ({ ...st, ...(typeof p === 'function' ? p(st) : p) })), []);
   const fail = useCallback((e: unknown) => patch({ error: friendly(e) }), [patch]);
+  const toastT = useRef<any>(null);
+  const say = useCallback((msg: string) => {
+    patch({ toast: msg });
+    clearTimeout(toastT.current);
+    toastT.current = setTimeout(() => patch({ toast: null }), 2600);
+  }, [patch]);
 
   // ---------- offline outbox ----------
   const outbox = useRef<Op[]>([]);
@@ -102,28 +152,23 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     patch({ pending: outbox.current.length });
   };
   const runOp = async (o: Op) => {
-    if (o.op === 'insert') {
-      const r = await sb!.from('events').upsert(o.row, { onConflict: 'id', ignoreDuplicates: true });
-      if (r.error) throw r.error;
-    } else if (o.op === 'update') {
-      const r = await sb!.from('events').update(o.patch).eq('id', o.id);
-      if (r.error) throw r.error;
-    } else {
-      const r = await sb!.from('events').delete().eq('id', o.id);
-      if (r.error) throw r.error;
-    }
+    const r = o.op === 'insert'
+      ? await sb!.from('events').upsert(o.row, { onConflict: 'id', ignoreDuplicates: true })
+      : o.op === 'update'
+        ? await sb!.from('events').update(o.patch).eq('id', o.id)
+        : await sb!.from('events').delete().eq('id', o.id);
+    if (r.error) throw r.error;
   };
   const flush = useCallback(async () => {
     if (!sb || flushing.current || !outbox.current.length) return;
     flushing.current = true;
     try {
       while (outbox.current.length) {
-        const o = outbox.current[0];
         try {
-          await runOp(o);
+          await runOp(outbox.current[0]);
         } catch (e) {
-          if (isNetErr(e)) break; // still offline: keep it for later
-          fail(e); // rejected by the server: drop it so the queue can't jam
+          if (isNetErr(e)) break;
+          fail(e);
         }
         outbox.current.shift();
         saveOutbox();
@@ -132,7 +177,6 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       flushing.current = false;
     }
   }, [fail]);
-  /** Try a write now; if the network is down, queue it. */
   const write = useCallback(async (o: Op) => {
     if (!sb) return;
     if (outbox.current.length) {
@@ -146,60 +190,90 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       if (isNetErr(e)) {
         outbox.current.push(o);
         saveOutbox();
-        patch({ error: friendly(e) });
+        say('Saved on this phone · will sync when online');
       } else throw e;
     }
   }, [flush]);
 
-  // ---------- persistence (local mode) ----------
+  // ---------- persistence ----------
   useEffect(() => {
     if (cloud || !s.ready) return;
     AsyncStorage.setItem(LOCAL_KEY, JSON.stringify({ family: s.family, members: s.members, events: s.events, meId: s.meId }));
   }, [s.family, s.members, s.events, s.meId, s.ready]);
+
+  // settings: on this phone, and copied to the account so they follow the person
+  const settingsRow = useRef<string | null>(null);
+  const settingsTimer = useRef<any>(null);
   useEffect(() => {
-    if (s.ready) AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(s.settings));
+    if (!s.ready) return;
+    AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(s.settings));
+    if (!sb || !s.user) return;
+    clearTimeout(settingsTimer.current);
+    settingsTimer.current = setTimeout(async () => {
+      const data = { ...s.settings, readAt: undefined };
+      if (settingsRow.current) await sb!.from('personal').update({ data, updated_at: new Date().toISOString() }).eq('id', settingsRow.current);
+      else {
+        const r = await sb!.from('personal').insert({ kind: 'settings', data }).select('id').single();
+        if (r.data) settingsRow.current = r.data.id;
+      }
+    }, 1500);
   }, [s.settings, s.ready]);
 
   // ---------- cloud loading ----------
   const loadFamily = useCallback(async (familyId: string, userId: string) => {
-    const [f, m, evs] = await Promise.all([
+    const [f, m, evs, h] = await Promise.all([
       sb!.from('families').select('*').eq('id', familyId).single(),
-      sb!.from('members').select('*').eq('family_id', familyId),
+      sb!.from('members').select('*').eq('family_id', familyId).order('created_at'),
       fetchAllEvents(familyId),
+      sb!.from('handovers').select('*').eq('family_id', familyId).order('created_at', { ascending: false }).limit(60),
     ]);
     if (f.error) throw f.error;
     if (m.error) throw m.error;
     const members = (m.data ?? []) as Member[];
-    // keep any queued (not yet synced) local changes on top of the server copy
     let events = evs;
     for (const o of outbox.current) {
       if (o.op === 'insert') events = [o.row, ...events.filter((e) => e.id !== o.row.id)];
       else if (o.op === 'update') events = events.map((e) => (e.id === o.id ? { ...e, ...o.patch } : e));
       else events = events.filter((e) => e.id !== o.id);
     }
-    patch({ family: f.data as Family, members, events: sortEv(events), meId: members.find((x) => x.user_id === userId)?.id ?? null });
+    patch({ family: f.data as Family, members, events: sortEv(events), handovers: (h.data ?? []) as Handover[], meId: members.find((x) => x.user_id === userId)?.id ?? null, joinPending: null });
   }, [patch]);
 
-  const ensureSession = async () => {
-    const { data } = await sb!.auth.getSession();
-    if (data.session) return data.session.user;
-    const r = await sb!.auth.signInAnonymously();
-    if (r.error) throw r.error;
-    return r.data.user!;
-  };
+  const loadUser = useCallback(async (u: AuthUser) => {
+    const [mine, st, mod] = await Promise.all([
+      sb!.from('members').select('*').eq('user_id', u.id).order('created_at', { ascending: false }),
+      sb!.from('personal').select('id,data').eq('kind', 'settings').limit(1),
+      sb!.from('moderators').select('user_id').eq('user_id', u.id).limit(1),
+    ]);
+    if (mine.error) throw mine.error;
+    if (st.data?.[0]) {
+      settingsRow.current = st.data[0].id;
+      patch((cur) => ({ settings: { ...defaultSettings, ...st.data![0].data, readAt: cur.settings.readAt } }));
+    }
+    patch({ isMod: !!mod.data?.length });
+    const rows = (mine.data ?? []) as Member[];
+    const active = rows.find((r) => r.status === 'active' && (!r.expires_at || new Date(r.expires_at).getTime() > Date.now()));
+    if (active) return loadFamily(active.family_id, u.id);
+    const pend = rows.find((r) => r.status === 'pending');
+    if (pend) {
+      const extra = JSON.parse((await AsyncStorage.getItem(JOIN_KEY)) || '{}');
+      patch({ ...empty, members: [], events: [], handovers: [], joinPending: { family_id: pend.family_id, member: pend, ...extra } });
+    } else patch({ ...empty, members: [], events: [], handovers: [] });
+  }, [loadFamily, patch]);
 
   const refresh = useCallback(async () => {
     if (!sb) return;
     try {
-      const user = await ensureSession();
-      const mine = await sb.from('members').select('family_id').eq('user_id', user.id).limit(1);
-      if (mine.error) throw mine.error;
-      if (mine.data?.[0]) await loadFamily(mine.data[0].family_id, user.id);
+      const { data } = await sb.auth.getSession();
+      const u = toUser(data.session?.user);
+      patch({ user: u });
+      if (!u) return patch({ ...empty, members: [], events: [], handovers: [] });
+      await loadUser(u);
       await flush();
     } catch (e) {
       if (!isNetErr(e)) fail(e);
     }
-  }, [loadFamily, flush, fail]);
+  }, [loadUser, flush, fail]);
 
   useEffect(() => {
     (async () => {
@@ -208,7 +282,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       outbox.current = ob ? JSON.parse(ob) : [];
       if (!sb) {
         const l = await AsyncStorage.getItem(LOCAL_KEY);
-        patch({ ...(l ? JSON.parse(l) : {}), settings, ready: true });
+        patch({ ...(l ? JSON.parse(l) : {}), settings, ready: true, user: { id: 'local', email: null, anon: true } });
         return;
       }
       patch({ settings, pending: outbox.current.length });
@@ -217,7 +291,13 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  // resync when the app comes back to the foreground (realtime may have missed events while asleep)
+  // while waiting for approval, check every 15 s
+  useEffect(() => {
+    if (!s.joinPending) return;
+    const t = setInterval(() => refresh(), 15_000);
+    return () => clearInterval(t);
+  }, [!!s.joinPending]);
+
   useEffect(() => {
     if (!sb) return;
     let last = Date.now();
@@ -234,32 +314,32 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     };
   }, [refresh, flush]);
 
-  // ---------- realtime sync ----------
+  // ---------- realtime ----------
   const familyId = s.family?.id;
   useEffect(() => {
     if (!sb || !familyId) return;
     let firstJoin = true;
+    const up = <T extends { id: string }>(key: 'events' | 'members' | 'handovers', p: any, sort?: (a: T[]) => T[]) =>
+      patch((st) => {
+        const list = st[key] as unknown as T[];
+        if (p.eventType === 'DELETE') return { [key]: list.filter((e) => e.id !== p.old.id) } as any;
+        const row = p.new as T;
+        const next = [row, ...list.filter((e) => e.id !== row.id)];
+        return { [key]: sort ? sort(next) : next } as any;
+      });
     const ch = sb
       .channel('fam-' + familyId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `family_id=eq.${familyId}` }, (p) => {
-        patch((st) => {
-          if (p.eventType === 'DELETE') return { events: st.events.filter((e) => e.id !== (p.old as Ev).id) };
-          const row = p.new as Ev;
-          return { events: sortEv([row, ...st.events.filter((e) => e.id !== row.id)]) };
-        });
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `family_id=eq.${familyId}` }, (p) => up<Ev>('events', p, sortEv))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members', filter: `family_id=eq.${familyId}` }, (p) => {
-        patch((st) => {
-          if (p.eventType === 'DELETE') return { members: st.members.filter((m) => m.id !== (p.old as Member).id) };
-          const row = p.new as Member;
-          return { members: [...st.members.filter((m) => m.id !== row.id), row] };
-        });
+        up<Member>('members', p, (a) => [...a].sort((x, y) => (x.created_at ?? '').localeCompare(y.created_at ?? '')));
+        // my own access was removed or changed
+        if (p.eventType === 'DELETE' && (p.old as Member).id === ref.current.meId) refresh();
+        if (p.eventType === 'UPDATE' && (p.new as Member).id === ref.current.meId && (p.new as Member).status !== 'active') refresh();
       })
-      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'families', filter: `id=eq.${familyId}` }, (p) => {
-        patch({ family: p.new as Family });
-      })
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'handovers', filter: `family_id=eq.${familyId}` }, (p) =>
+        up<Handover>('handovers', p, (a) => [...a].sort((x, y) => y.created_at.localeCompare(x.created_at))))
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'families', filter: `id=eq.${familyId}` }, (p) => patch({ family: p.new as Family }))
       .subscribe((status) => {
-        // after a dropped connection comes back, catch up on anything we missed
         if (status === 'SUBSCRIBED') {
           if (!firstJoin) refresh();
           firstJoin = false;
@@ -273,6 +353,13 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
   // ---------- actions ----------
   const api: Api = useMemo(() => {
     const me = s.members.find((m) => m.id === s.meId);
+    const run = async <T,>(f: () => Promise<T>): Promise<T | undefined> => {
+      try {
+        return await f();
+      } catch (e) {
+        fail(e);
+      }
+    };
 
     const updateEvent: Api['updateEvent'] = async (id, p) => {
       patch((cur) => ({ events: sortEv(cur.events.map((x) => (x.id === id ? { ...x, ...p } : x))) }));
@@ -287,17 +374,10 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     const addEvent: Api['addEvent'] = async (e) => {
       const st = ref.current;
       if (!st.family) return;
-      const row: Ev = { note: null, ended_at: null, ...e, id: uuid(), family_id: st.family.id, member_id: st.meId };
-      // auto-stop a running sleep when a feed or diaper is logged
-      const running = st.events.find((x) => x.type === 'sleep' && !x.ended_at);
-      const stopSleep = running && (e.type === 'feed' || e.type === 'diaper') ? running : undefined;
-      // optimistic: show it immediately
-      patch((cur) => ({
-        events: sortEv([row, ...cur.events.map((x) => (stopSleep && x.id === stopSleep.id ? { ...x, ended_at: e.started_at } : x))]),
-      }));
+      const row: Ev = { note: null, ended_at: null, ...e, id: e.id ?? uuid(), family_id: st.family.id, member_id: st.meId };
+      patch((cur) => ({ events: sortEv([row, ...cur.events.filter((x) => x.id !== row.id)]) }));
       try {
         await write({ op: 'insert', row });
-        if (stopSleep) await write({ op: 'update', id: stopSleep.id, patch: { ended_at: e.started_at } });
         return row;
       } catch (err) {
         patch((cur) => ({ events: cur.events.filter((x) => x.id !== row.id) }));
@@ -305,49 +385,126 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       }
     };
 
+    const updateFamily: Api['updateFamily'] = async (p) => {
+      const st = ref.current;
+      if (!st.family) return;
+      patch((cur) => ({ family: cur.family ? { ...cur.family, ...p } : cur.family }));
+      if (sb) {
+        const r = await sb.from('families').update(p).eq('id', st.family.id);
+        if (r.error) fail(r.error);
+      }
+    };
+
+    const afterAuth = async () => {
+      const { data } = await sb!.auth.getSession();
+      const u = toUser(data.session?.user);
+      patch({ user: u });
+      if (u) await loadUser(u);
+    };
+
     return {
       ...s,
       me,
-      canLog: !!me && me.role !== 'view',
+      canLog: !!me && me.role !== 'view' && me.status !== 'pending',
+      isAdmin: me?.role === 'owner',
+      onDuty: s.members.find((m) => m.on_duty && m.status !== 'pending'),
       clearError: () => patch({ error: null }),
+      say,
+      fail,
       setSettings: (p) => patch((st) => ({ settings: { ...st.settings, ...p } })),
       refresh,
       addEvent,
       updateEvent,
 
-      async createFamily(babyName, birth, sex, name, label, color) {
-        try {
+      async sendCode(email, mode) {
+        return !!(await run(async () => {
+          const r = await sb!.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: mode === 'signup' } });
+          if (r.error) throw r.error;
+          return true;
+        }));
+      },
+      async linkEmail(email) {
+        return !!(await run(async () => {
+          const r = await sb!.auth.updateUser({ email: email.trim().toLowerCase() });
+          if (r.error) throw r.error;
+          return true;
+        }));
+      },
+      async verifyCode(email, code, mode) {
+        return !!(await run(async () => {
+          const r = await sb!.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: mode === 'link' ? 'email_change' : 'email' });
+          if (r.error) throw r.error;
+          await afterAuth();
+          return true;
+        }));
+      },
+      async continueAsGuest() {
+        await run(async () => {
+          const r = await sb!.auth.signInAnonymously();
+          if (r.error) throw r.error;
+          await afterAuth();
+        });
+      },
+      async signOut() {
+        await AsyncStorage.multiRemove([LOCAL_KEY, OUTBOX_KEY, JOIN_KEY]);
+        outbox.current = [];
+        settingsRow.current = null;
+        if (sb) await sb.auth.signOut().catch(() => {});
+        patch({ ...empty, members: [], events: [], handovers: [], user: null, pending: 0, isMod: false });
+      },
+      async deleteAccount() {
+        return !!(await run(async () => {
+          const r = await sb!.rpc('delete_my_account');
+          if (r.error) throw r.error;
+          await AsyncStorage.multiRemove([LOCAL_KEY, OUTBOX_KEY, JOIN_KEY, SETTINGS_KEY]);
+          await sb!.auth.signOut({ scope: 'local' }).catch(() => {});
+          patch({ ...empty, members: [], events: [], handovers: [], user: null });
+          return true;
+        }));
+      },
+
+      async createFamily(p) {
+        return !!(await run(async () => {
           if (!sb) {
             const fid = uuid();
             const mid = uuid();
             patch({
-              family: { id: fid, baby_name: babyName, baby_birth: birth, baby_sex: sex, invite_code: 'LOCAL' },
-              members: [{ id: mid, family_id: fid, name, label, role: 'owner', on_duty: true, color }],
+              family: { id: fid, baby_name: p.babyName, baby_birth: p.birth, baby_sex: p.sex, invite_code: 'LOCAL', birth_weight: p.weight, birth_length: p.length, prefs: {} },
+              members: [{ id: mid, family_id: fid, name: p.name, label: p.label, role: 'owner', on_duty: true, color: p.color, status: 'active' }],
               events: [],
               meId: mid,
             });
-            return;
+            return true;
           }
-          const user = await ensureSession();
-          const r = await sb.rpc('create_family', { p_baby_name: babyName, p_baby_birth: birth, p_name: name, p_label: label, p_color: color });
+          const r = await sb.rpc('create_family2', { p_baby_name: p.babyName, p_baby_birth: p.birth, p_sex: p.sex ?? '', p_weight: p.weight ?? null, p_length: p.length ?? null, p_name: p.name, p_label: p.label, p_color: p.color });
           if (r.error) throw r.error;
-          await sb.from('families').update({ baby_sex: sex }).eq('id', r.data as string);
-          await loadFamily(r.data as string, user.id);
-        } catch (e) {
-          fail(e);
-        }
+          await loadFamily(r.data as string, ref.current.user!.id);
+          return true;
+        }));
       },
-
-      async joinFamily(code, name, label, color) {
-        try {
-          if (!sb) throw new Error('Joining a family needs cloud sync.');
-          const user = await ensureSession();
-          const r = await sb.rpc('join_family', { p_code: code.trim(), p_name: name, p_label: label, p_color: color });
+      async previewInvite(code) {
+        const r = await sb!.rpc('invite_preview', { p_code: code.trim() });
+        if (r.error) return { ok: false, reason: friendly(r.error) };
+        return r.data;
+      },
+      async requestJoin(code, name, label, color, preview) {
+        return !!(await run(async () => {
+          const r = await sb!.rpc('request_join', { p_code: code.trim(), p_name: name, p_label: label, p_color: color });
           if (r.error) throw r.error;
-          await loadFamily(r.data as string, user.id);
-        } catch (e) {
-          fail(e);
-        }
+          await AsyncStorage.setItem(JOIN_KEY, JSON.stringify({ from_label: preview?.from_label, role: preview?.role }));
+          await loadUser(ref.current.user!);
+          return true;
+        }));
+      },
+      async cancelJoin() {
+        const jp = ref.current.joinPending;
+        if (!jp) return;
+        await run(async () => {
+          const r = await sb!.from('members').delete().eq('id', jp.member.id);
+          if (r.error) throw r.error;
+        });
+        await AsyncStorage.removeItem(JOIN_KEY);
+        patch({ joinPending: null });
       },
 
       async updateMe(p) {
@@ -359,15 +516,53 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
           if (r.error) fail(r.error);
         }
       },
-
-      async updateFamily(p) {
-        const st = ref.current;
-        if (!st.family) return;
-        patch((cur) => ({ family: cur.family ? { ...cur.family, ...p } : cur.family }));
-        if (sb) {
-          const r = await sb.from('families').update(p).eq('id', st.family.id);
-          if (r.error) fail(r.error);
+      async setMember(id, p) {
+        patch((cur) => ({ members: cur.members.map((m) => (m.id === id ? { ...m, ...p } : m)) }));
+        if (!sb) return true;
+        const r = await sb.from('members').update(p).eq('id', id);
+        if (r.error) {
+          fail(r.error);
+          refresh();
+          return false;
         }
+        return true;
+      },
+      async removeMember(id) {
+        if (!sb) return false;
+        const r = await sb.from('members').delete().eq('id', id);
+        if (r.error) {
+          fail(r.error);
+          return false;
+        }
+        patch((cur) => ({ members: cur.members.filter((m) => m.id !== id) }));
+        return true;
+      },
+      updateFamily,
+      async updatePrefs(p) {
+        const f = ref.current.family;
+        if (!f) return;
+        await updateFamily({ prefs: { ...(f.prefs ?? {}), ...p } });
+      },
+      async createInvite(o) {
+        const st = ref.current;
+        return (await run(async () => {
+          const r = await sb!.from('invites').insert({
+            family_id: st.family!.id, created_by: st.meId, label: o.label, invitee: o.invitee || null, role: o.role, camera: o.camera,
+            expires_at: new Date(Date.now() + o.hours * 3600_000).toISOString(),
+          }).select('id,code,expires_at').single();
+          if (r.error) throw r.error;
+          return r.data as any;
+        })) ?? null;
+      },
+      async listInvites() {
+        const r = await sb!.from('invites').select('*').eq('family_id', ref.current.family!.id).order('created_at', { ascending: false }).limit(20);
+        return r.data ?? [];
+      },
+      async revokeInvite(id) {
+        await run(async () => {
+          const r = await sb!.from('invites').update({ revoked: true }).eq('id', id);
+          if (r.error) throw r.error;
+        });
       },
 
       async deleteEvent(id) {
@@ -381,44 +576,42 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         }
       },
 
-      async setDuty(on) {
+      async takeDuty() {
         const st = ref.current;
-        const mine = st.members.find((m) => m.id === st.meId);
-        if (!mine) return;
-        if (mine.role !== 'view') addEvent({ type: 'duty', subtype: on ? 'on' : 'off', started_at: new Date().toISOString() });
-        patch((cur) => ({ members: cur.members.map((m) => (m.id === st.meId ? { ...m, on_duty: on } : m)) }));
-        if (sb) {
-          const r = await sb.from('members').update({ on_duty: on }).eq('id', mine.id);
-          if (r.error) fail(r.error);
+        patch((cur) => ({ members: cur.members.map((m) => ({ ...m, on_duty: m.id === st.meId })) }));
+        if (!sb) return;
+        const r = await sb.rpc('take_duty', { p_family: st.family!.id });
+        if (r.error) {
+          fail(r.error);
+          refresh();
         }
       },
-
-      async setRole(memberId, role) {
-        patch((cur) => ({ members: cur.members.map((m) => (m.id === memberId ? { ...m, role } : m)) }));
-        if (sb) {
-          const r = await sb.from('members').update({ role }).eq('id', memberId);
-          if (r.error) {
-            fail(r.error);
-            refresh();
-          }
-        }
+      async requestHandover(to, note) {
+        const st = ref.current;
+        return !!(await run(async () => {
+          const r = await sb!.from('handovers').insert({ family_id: st.family!.id, from_member: st.meId, to_member: to, note }).select('*').single();
+          if (r.error) throw r.error;
+          patch((cur) => ({ handovers: [r.data as Handover, ...cur.handovers.filter((h) => h.id !== r.data.id)] }));
+          return true;
+        }));
       },
-
-      async resetLocal() {
-        await AsyncStorage.multiRemove([LOCAL_KEY, OUTBOX_KEY]);
-        outbox.current = [];
-        if (sb) {
-          await sb.auth.signOut();
-          try {
-            await ensureSession(); // fresh guest account so you can create or join again
-          } catch (e) {
-            fail(e);
-          }
-        }
-        patch({ family: null, members: [], events: [], meId: null, pending: 0 });
+      async cancelHandover(id) {
+        await run(async () => {
+          const r = await sb!.from('handovers').update({ status: 'cancelled' }).eq('id', id);
+          if (r.error) throw r.error;
+          patch((cur) => ({ handovers: cur.handovers.map((h) => (h.id === id ? { ...h, status: 'cancelled' } : h)) }));
+        });
+      },
+      async respondHandover(id, accept) {
+        return !!(await run(async () => {
+          const r = await sb!.rpc('respond_handover', { p_id: id, p_accept: accept });
+          if (r.error) throw r.error;
+          await refresh();
+          return true;
+        }));
       },
     } as Api;
-  }, [s, loadFamily, patch, write, refresh, fail]);
+  }, [s, loadFamily, loadUser, patch, write, refresh, fail, say]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }
