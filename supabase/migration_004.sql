@@ -546,3 +546,10 @@ begin
   end if;
   return null;
 end $$;
+
+-- tighten function access (trigger functions are never callable; RPCs need a signed-in session)
+revoke execute on function public.chat_guard(), public.gm_autostatus(), public.msg_touch(), public.post_guard(), public.reply_count(), public.report_autohide() from anon, authenticated, public;
+revoke execute on function public.create_family2(text, date, text, numeric, numeric, text, text, text), public.invite_preview(text), public.request_join(text, text, text, text), public.respond_handover(uuid, boolean), public.take_duty(uuid), public.join_family(text, text, text, text), public.create_family(text, date, text, text, text) from anon, public;
+grant execute on function public.create_family2(text, date, text, numeric, numeric, text, text, text), public.invite_preview(text), public.request_join(text, text, text, text), public.respond_handover(uuid, boolean), public.take_duty(uuid), public.join_family(text, text, text, text), public.create_family(text, date, text, text, text) to authenticated;
+alter function public.path_family(text) set search_path = public;
+alter function public.is_verified() set search_path = public;
