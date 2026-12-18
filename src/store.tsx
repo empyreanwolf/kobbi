@@ -138,11 +138,19 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
   const patch = useCallback((p: Partial<State> | ((st: State) => Partial<State>)) => setS((st) => ({ ...st, ...(typeof p === 'function' ? p(st) : p) })), []);
   const fail = useCallback((e: unknown) => patch({ error: friendly(e) }), [patch]);
   const toastT = useRef<any>(null);
+  const offlineAt = useRef(0);
   const say = useCallback((msg: string) => {
+    // keep the offline note visible when a screen confirms the save right after it
+    if (Date.now() - offlineAt.current < 2000 && !/sync when online/.test(msg)) msg = `${msg} · on this phone, will sync when online`;
     patch({ toast: msg });
     clearTimeout(toastT.current);
     toastT.current = setTimeout(() => patch({ toast: null }), 2600);
   }, [patch]);
+
+  // ids this phone changed in the last few seconds: their realtime echoes can arrive late and are skipped,
+  // so a quick second edit isn't briefly undone by the echo of the first
+  const recentLocal = useRef(new Map<string, number>());
+  const markLocal = (id: string) => recentLocal.current.set(id, Date.now());
 
   // ---------- offline outbox ----------
   const outbox = useRef<Op[]>([]);
@@ -191,6 +199,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         outbox.current.push(o);
         saveOutbox();
         say('Saved on this phone · will sync when online');
+        offlineAt.current = Date.now();
       } else throw e;
     }
   }, [flush]);
@@ -329,7 +338,12 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       });
     const ch = sb
       .channel('fam-' + familyId)
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `family_id=eq.${familyId}` }, (p) => up<Ev>('events', p, sortEv))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'events', filter: `family_id=eq.${familyId}` }, (p) => {
+        const id = (p.new as Ev)?.id ?? (p.old as Ev)?.id;
+        const t = id ? recentLocal.current.get(id) : undefined;
+        if (t && Date.now() - t < 6000 && p.eventType !== 'DELETE') return;
+        up<Ev>('events', p, sortEv);
+      })
       .on('postgres_changes', { event: '*', schema: 'public', table: 'members', filter: `family_id=eq.${familyId}` }, (p) => {
         up<Member>('members', p, (a) => [...a].sort((x, y) => (x.created_at ?? '').localeCompare(y.created_at ?? '')));
         // my own access was removed or changed
@@ -362,6 +376,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     };
 
     const updateEvent: Api['updateEvent'] = async (id, p) => {
+      markLocal(id);
       patch((cur) => ({ events: sortEv(cur.events.map((x) => (x.id === id ? { ...x, ...p } : x))) }));
       try {
         await write({ op: 'update', id, patch: p });
@@ -375,6 +390,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       const st = ref.current;
       if (!st.family) return;
       const row: Ev = { note: null, ended_at: null, ...e, id: e.id ?? uuid(), family_id: st.family.id, member_id: st.meId };
+      markLocal(row.id);
       patch((cur) => ({ events: sortEv([row, ...cur.events.filter((x) => x.id !== row.id)]) }));
       try {
         await write({ op: 'insert', row });
@@ -390,8 +406,11 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       if (!st.family) return;
       patch((cur) => ({ family: cur.family ? { ...cur.family, ...p } : cur.family }));
       if (sb) {
-        const r = await sb.from('families').update(p).eq('id', st.family.id);
-        if (r.error) fail(r.error);
+        const r = await sb.from('families').update(p).eq('id', st.family.id).select('id');
+        if (r.error || !r.data?.length) {
+          fail(r.error ?? 'permission denied');
+          refresh();
+        }
       }
     };
 
@@ -499,10 +518,13 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       async cancelJoin() {
         const jp = ref.current.joinPending;
         if (!jp) return;
-        await run(async () => {
-          const r = await sb!.from('members').delete().eq('id', jp.member.id);
+        const done = await run(async () => {
+          const r = await sb!.from('members').delete().eq('id', jp.member.id).select('id');
           if (r.error) throw r.error;
+          if (!r.data?.length) throw new Error('permission denied');
+          return true;
         });
+        if (!done) return;
         await AsyncStorage.removeItem(JOIN_KEY);
         patch({ joinPending: null });
       },
@@ -512,16 +534,19 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         if (!st.meId) return;
         patch((cur) => ({ members: cur.members.map((m) => (m.id === st.meId ? { ...m, ...p } : m)) }));
         if (sb) {
-          const r = await sb.from('members').update(p).eq('id', st.meId);
-          if (r.error) fail(r.error);
+          const r = await sb.from('members').update(p).eq('id', st.meId).select('id');
+          if (r.error || !r.data?.length) {
+            fail(r.error ?? 'permission denied');
+            refresh();
+          }
         }
       },
       async setMember(id, p) {
         patch((cur) => ({ members: cur.members.map((m) => (m.id === id ? { ...m, ...p } : m)) }));
         if (!sb) return true;
-        const r = await sb.from('members').update(p).eq('id', id);
-        if (r.error) {
-          fail(r.error);
+        const r = await sb.from('members').update(p).eq('id', id).select('id');
+        if (r.error || !r.data?.length) {
+          fail(r.error ?? 'permission denied');
           refresh();
           return false;
         }
@@ -529,9 +554,9 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       },
       async removeMember(id) {
         if (!sb) return false;
-        const r = await sb.from('members').delete().eq('id', id);
-        if (r.error) {
-          fail(r.error);
+        const r = await sb.from('members').delete().eq('id', id).select('id');
+        if (r.error || !r.data?.length) {
+          fail(r.error ?? 'permission denied');
           return false;
         }
         patch((cur) => ({ members: cur.members.filter((m) => m.id !== id) }));

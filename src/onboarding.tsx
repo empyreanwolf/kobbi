@@ -62,6 +62,9 @@ export function Onboarding() {
   const joinCode = useRef(linkJoinCode());
 
   useEffect(() => {
+    if (!signedIn && (step === 'family' || step === 'baby' || step === 'join')) setStep('welcome');
+  }, [signedIn]);
+  useEffect(() => {
     if (signedIn && (step === 'welcome' || step === 'intro' || step === 'account' || step === 'verify')) setStep(joinCode.current ? 'family' : 'family');
   }, [signedIn]);
 

@@ -6,7 +6,7 @@ import * as Sharing from 'expo-sharing';
 import Svg, { Circle, Line, Polyline, Text as SvgText } from 'react-native-svg';
 import { useKobbi } from './store';
 import { useNav, Page } from './nav';
-import { Btn, Card, Chip, Confirm, DateTimeSheet, Empty, Field, Header, Keypad, Link, ListRow, Row, Seg, Sheet, Stat, T, Toggle, fmtDate, fmtWhen, useTheme } from './ui';
+import { Btn, Card, Chip, Confirm, DateTimeSheet, Empty, Field, Header, Keypad, Link, ListRow, Row, Seg, Sheet, Stat, T, Toggle, afterSheet, fmtDate, fmtWhen, useTheme } from './ui';
 import { GrowthChart } from './growth';
 import { ClinicFinder } from './clinics';
 import { DAY, dayTotals, describe, memberName, onDay } from './records';
@@ -173,12 +173,12 @@ export function MeasureHistoryScreen() {
       {pts.map((p) => <ListRow key={p.e.id} title={`${fmtDate(p.e.started_at)} · ${p.v} ${UNIT[m]}`} sub={`Recorded by ${memberName(k.members, p.e.member_id)}${p.e.note ? ` · ${p.e.note}` : ''}`} onPress={k.canLog ? () => setSel(p.e) : undefined} />)}
       {!pts.length ? <Empty text="No measurements yet." /> : null}
       {k.canLog ? <Btn label={`Add ${MLABEL[m].toLowerCase()}`} onPress={() => nav.push('measure', { metric: m })} /> : null}
-      <Sheet visible={!!sel && !del} title="Edit selected entry" onClose={() => setSel(null)}>
+      <Sheet visible={!!sel} title="Edit selected entry" onClose={() => setSel(null)}>
         <T>{sel ? `${sel.data?.[m]} ${UNIT[m]} · ${fmtWhen(sel.started_at)}` : ''}</T>
-        <Btn label="Correct value or date" onPress={() => { const e = sel!; setSel(null); nav.push('measure', { metric: m, edit: e }); }} />
+        <Btn label="Correct value or date" onPress={() => { const e = sel!; setSel(null); afterSheet(() => nav.push('measure', { metric: m, edit: e })); }} />
         <Btn label="Delete entry" kind="ghost" onPress={() => setDel(true)} />
+        <Confirm visible={del} title="Delete this measurement?" yes="Delete" danger onNo={() => setDel(false)} onYes={async () => { await k.deleteEvent(sel!.id); setDel(false); setSel(null); }} />
       </Sheet>
-      <Confirm visible={del} title="Delete this measurement?" yes="Delete" danger onNo={() => setDel(false)} onYes={async () => { await k.deleteEvent(sel!.id); setDel(false); setSel(null); }} />
     </Page>
   );
 }
@@ -306,9 +306,13 @@ export function ReportScreen() {
   const latest = (m: Metric) => points(k.events, m)[0]?.v;
   const html = reportHtml(f, k.events, days, o);
   const out = async (mode: 'save' | 'share') => {
-    if (Platform.OS === 'web') return Print.printAsync({ html });
-    const { uri } = await Print.printToFileAsync({ html });
-    if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: mode === 'save' ? 'Save PDF' : 'Share report' });
+    try {
+      if (Platform.OS === 'web') return await Print.printAsync({ html });
+      const { uri } = await Print.printToFileAsync({ html });
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: mode === 'save' ? 'Save PDF' : 'Share report' });
+    } catch (e) {
+      k.fail(e);
+    }
   };
   const cats = [o.care && 'Feeding, diapers and sleep', o.growth && 'Growth', o.symptoms && 'Symptoms and medicines', o.development && 'Development', o.output && 'Urine and stool details'].filter(Boolean) as string[];
   return (

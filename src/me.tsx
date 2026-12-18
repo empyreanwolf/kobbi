@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, Share, Text, View } from 'react-native';
-import * as Clipboard from 'expo-clipboard';
+import * as Sharing from 'expo-sharing';
+import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
 import QRCode from 'react-native-qrcode-svg';
 import { cloud, sb, useKobbi } from './store';
 import { useNav, Page } from './nav';
-import { Btn, Card, Chip, Confirm, Empty, Field, Header, Link, ListRow, MonthGrid, Row, Seg, Sheet, T, Toggle, fmtDate, fmtWhen, useTheme } from './ui';
+import { Btn, Card, Chip, Confirm, Empty, Field, Header, Link, ListRow, MonthGrid, Row, Seg, Sheet, T, Toggle, afterSheet, copyText, fmtDate, fmtWhen, shareText, useTheme } from './ui';
 import { ART, ART_KEYS, FACIALS, HAIR_COLORS, HAIRS, OUTFIT_COLORS, OUTFITS, Person, SHOES, SKINS, defaultAvatar } from './avatar';
 import { THEMES, DAY_KEYS, LABELS } from './theme';
 import { avatarOf } from './records';
@@ -270,8 +271,8 @@ export function InviteScreen() {
             <T sub size={12} center>Single-use · {label} · {role === 'view' ? 'View only' : 'Caregiver'}{camera ? ' · Camera' : ' · No camera'} · Expires {fmtWhen(inv.expires_at)}</T>
           </Card>
           <Row>
-            <Btn label="Copy" kind="soft" style={{ flex: 1 }} onPress={async () => { await Clipboard.setStringAsync(how === 'code' ? inv.code : link); k.say('Copied'); }} />
-            <Btn label="Share privately" style={{ flex: 1 }} onPress={() => Share.share({ message: `Join ${k.family?.baby_name}'s family on Kobbi: ${link} (code ${inv.code}). I'll approve your request.` })} />
+            <Btn label="Copy" kind="soft" style={{ flex: 1 }} onPress={() => copyText(how === 'code' ? inv.code : link, k.say)} />
+            <Btn label="Share privately" style={{ flex: 1 }} onPress={() => shareText(`Join ${k.family?.baby_name}'s family on Kobbi: ${link} (code ${inv.code}). I'll approve your request.`, k.say)} />
           </Row>
           <Btn label="Cancel invitation" kind="ghost" onPress={async () => { await k.revokeInvite(inv.id); setInv(null); reload(); }} />
           <Btn label="Done" onPress={nav.pop} />
@@ -311,7 +312,24 @@ export function PrivacyScreen() {
   const exportData = async () => {
     const mine = k.events.filter((e) => e.member_id === k.meId);
     const personal = sb ? (await sb.from('personal').select('kind,day,data,created_at')).data : [];
-    await Share.share({ message: JSON.stringify({ exported: new Date().toISOString(), account: k.user?.email, my_records: mine, my_private_data: personal }, null, 1).slice(0, 90000) });
+    const json = JSON.stringify({ exported: new Date().toISOString(), account: k.user?.email, my_records: mine, my_private_data: personal }, null, 1);
+    const name = `kobbi-export-${new Date().toISOString().slice(0, 10)}.json`;
+    try {
+      if (Platform.OS === 'web') {
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(new Blob([json], { type: 'application/json' }));
+        a.download = name;
+        a.click();
+        return k.say('Export downloaded');
+      }
+      const f = new File(Paths.cache, name);
+      if (f.exists) f.delete();
+      f.create();
+      f.write(json);
+      if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(f.uri, { mimeType: 'application/json', dialogTitle: 'Save your Kobbi data' });
+    } catch (e) {
+      k.fail(e);
+    }
   };
   return (
     <Page>
@@ -332,7 +350,7 @@ export function PrivacyScreen() {
         <T>• Care records you logged stay with the family so their history is complete.</T>
         <T>• If you're the only member, the whole family space is deleted.</T>
         <T>• {k.isAdmin && k.members.filter((m) => m.role === 'owner').length < 2 && k.members.length > 1 ? 'You are the only admin — make someone else an admin first.' : 'Files you exported earlier can’t be recalled.'}</T>
-        <Btn label="Continue" kind="danger" disabled={k.isAdmin && k.members.filter((m) => m.role === 'owner').length < 2 && k.members.length > 1} onPress={() => setDel(2)} />
+        <Btn label="Continue" kind="danger" disabled={k.isAdmin && k.members.filter((m) => m.role === 'owner').length < 2 && k.members.length > 1} onPress={() => { setDel(0); afterSheet(() => setDel(2)); }} />
       </Sheet>
       <Sheet visible={del === 2} title="Type DELETE to confirm" onClose={() => setDel(0)}>
         <Field value={typed} onChangeText={setTyped} autoCapitalize="characters" />

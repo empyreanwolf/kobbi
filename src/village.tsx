@@ -224,19 +224,17 @@ function ReportSheet({ target, onClose }: { target: { kind: 'post' | 'reply' | '
     }
   }, [target?.id]);
   return (
-    <>
-      <Sheet visible={!!target && !confirm} title="Report a concern" onClose={onClose}>
-        {REASONS.map((r) => <Chip key={r} label={r} on={reason === r} onPress={() => setReason(r)} />)}
-        <Field placeholder="Anything else moderators should know (optional)" value={note} onChangeText={setNote} multiline />
-        <Btn label="Continue" disabled={!reason} onPress={() => setConfirm(true)} />
-      </Sheet>
+    <Sheet visible={!!target} title="Report a concern" onClose={onClose}>
+      {REASONS.map((r) => <Chip key={r} label={r} on={reason === r} onPress={() => setReason(r)} />)}
+      <Field placeholder="Anything else moderators should know (optional)" value={note} onChangeText={setNote} multiline />
+      <Btn label="Continue" disabled={!reason} onPress={() => setConfirm(true)} />
       <Confirm visible={confirm} title="Send this report?" body="Moderators review it. The person isn't told who reported them. Content reported by several people is hidden until reviewed." yes="Send report" onNo={() => setConfirm(false)} onYes={async () => {
         const r = await sb!.from('reports').insert({ kind: target!.kind, target: target!.id, reason: reason!, note: note.trim() || null });
         setConfirm(false);
         onClose();
         k.say(r.error && !/duplicate/i.test(r.error.message) ? friendly(r.error) : 'Thanks — report sent');
       }} />
-    </>
+    </Sheet>
   );
 }
 

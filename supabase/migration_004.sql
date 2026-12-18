@@ -553,3 +553,20 @@ revoke execute on function public.create_family2(text, date, text, numeric, nume
 grant execute on function public.create_family2(text, date, text, numeric, numeric, text, text, text), public.invite_preview(text), public.request_join(text, text, text, text), public.respond_handover(uuid, boolean), public.take_duty(uuid), public.join_family(text, text, text, text), public.create_family(text, date, text, text, text) to authenticated;
 alter function public.path_family(text) set search_path = public;
 alter function public.is_verified() set search_path = public;
+
+-- a person waiting for approval can withdraw their request
+create policy mem_withdraw on members for delete using (user_id = auth.uid() and status = 'pending');
+-- caregivers can change shared reminder settings (prefs) but nothing else about the family
+create policy fam_prefs on families for update using (can_log(id)) with check (can_log(id));
+create or replace function guard_family() returns trigger language plpgsql security definer set search_path = public as $$
+begin
+  if not is_owner(old.id) and (new.baby_name is distinct from old.baby_name or new.baby_birth is distinct from old.baby_birth
+      or new.baby_sex is distinct from old.baby_sex or new.invite_code is distinct from old.invite_code
+      or new.baby_photo is distinct from old.baby_photo or new.birth_weight is distinct from old.birth_weight
+      or new.birth_length is distinct from old.birth_length) then
+    raise exception 'only a family admin can edit the baby profile';
+  end if;
+  return new;
+end $$;
+revoke execute on function public.guard_family() from anon, authenticated, public;
+create trigger guard_family before update on families for each row execute function guard_family();

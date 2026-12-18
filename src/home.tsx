@@ -3,8 +3,8 @@ import { Image, Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { useKobbi } from './store';
-import { useNav, Page } from './nav';
-import { Btn, Card, Chip, DateTimeSheet, Empty, Field, Header, Link, ListRow, Row, Seg, Sheet, T, Tile, Toggle, fmtWhen, isNightNow, useTheme, useTick } from './ui';
+import { useIsTop, useNav, Page } from './nav';
+import { Btn, Card, Chip, DateTimeSheet, Empty, Field, Header, Link, ListRow, Row, Seg, Sheet, T, Tile, Toggle, afterSheet, fmtWhen, isNightNow, useTheme, useTick } from './ui';
 import { ART, Person } from './avatar';
 import { activeSleep, nextDiaperAt, nextFeedAt } from './reminders';
 import { avatarOf, babyAge, CARE_TYPES, describe, fmtClock, fmtMin, H, isToday, memberName } from './records';
@@ -96,9 +96,10 @@ export function HomeScreen() {
   const [handTo, setHandTo] = useState<Member | null>(null);
   const [nursing, setNursing] = useState(false);
   const { family, events, members, me, settings } = k;
+  const top = useIsTop();
   useEffect(() => {
-    nursingInProgress().then(setNursing);
-  });
+    if (top) nursingInProgress().then(setNursing);
+  }, [top]);
   const unread = useUnread();
   if (!family) return null;
   const sleeping = activeSleep(events);
@@ -232,10 +233,10 @@ export function HomeScreen() {
       <StartSleepSheet visible={sheet === 'sleep'} onClose={() => setSheet(null)} />
       <WakeSheet visible={sheet === 'wake'} onClose={() => setSheet(null)} />
       <DiaperSheet visible={sheet === 'diaper'} onClose={() => setSheet(null)} />
-      <CareTeamSheet visible={sheet === 'team'} onClose={() => setSheet(null)} onPick={(m) => { setSheet(null); setHandTo(m); }} outgoing={outgoing?.to_member} />
+      <CareTeamSheet visible={sheet === 'team'} onClose={() => setSheet(null)} onPick={(m) => { setSheet(null); afterSheet(() => setHandTo(m)); }} outgoing={outgoing?.to_member} />
       <HandoverSheet to={handTo} onClose={() => setHandTo(null)} feedAt={feed.at} diaperAt={diaper.at} />
       <MoodSheet visible={sheet === 'mood'} onClose={() => setSheet(null)} />
-      <MoreSheet visible={sheet === 'more'} onClose={() => setSheet(null)} go={(s) => { setSheet(null); go(s); }} editShortcuts={() => setSheet('shortcuts')} />
+      <MoreSheet visible={sheet === 'more'} onClose={() => setSheet(null)} go={(s) => { setSheet(null); go(s); }} editShortcuts={() => { setSheet(null); afterSheet(() => setSheet('shortcuts')); }} />
       <ShortcutsSheet visible={sheet === 'shortcuts'} onClose={() => setSheet(null)} />
       <FeedReminderSheet visible={sheet === 'feedRem'} at={feed.at} onClose={() => setSheet(null)} />
       <DiaperReminderSheet visible={sheet === 'diaperRem'} at={diaper.at} onClose={() => setSheet(null)} />

@@ -1,10 +1,33 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
+import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, Share, StyleProp, StyleSheet, Text, TextInput, View, ViewStyle } from 'react-native';
+import * as Clipboard from 'expo-clipboard';
 import Svg, { Path, Rect } from 'react-native-svg';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { THEMES, Theme, contrasted } from './theme';
 import { useKobbi } from './store';
 import { Settings } from './types';
+
+/** Share text; where the device can't share (many desktop browsers) copy it instead. */
+export async function shareText(message: string, say: (m: string) => void) {
+  try {
+    if (Platform.OS === 'web' && !(navigator as any).share) throw new Error('no share');
+    await Share.share({ message });
+  } catch (e: any) {
+    if (/abort|cancel/i.test(String(e?.message ?? e))) return;
+    await copyText(message, say, 'Sharing isn’t available here — copied instead');
+  }
+}
+export async function copyText(text: string, say: (m: string) => void, ok = 'Copied') {
+  try {
+    await Clipboard.setStringAsync(text);
+    say(ok);
+  } catch {
+    say('Couldn’t copy on this device');
+  }
+}
+
+/** Open a sheet right after closing another one (iOS ignores a modal presented mid-dismiss). */
+export const afterSheet = (f: () => void) => setTimeout(f, Platform.OS === 'ios' ? 450 : 0);
 
 export function isNightNow(s: Settings, d = new Date()) {
   if (s.night === 'night') return true;
@@ -293,6 +316,7 @@ export function Wheel({ values, value, onChange, fmt = String, width = 110, test
       <ScrollView
         ref={ref}
         showsVerticalScrollIndicator={false}
+        nestedScrollEnabled
         snapToInterval={ITEM}
         decelerationRate="fast"
         scrollEventThrottle={32}

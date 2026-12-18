@@ -81,7 +81,7 @@ export function MonitorPanel() {
     );
   const last = m.last_seen ? new Date(m.last_seen).getTime() : 0;
   const live = Date.now() - last < STALE && !m.privacy;
-  const Preview = ({ big }: { big?: boolean }) => (
+  const preview = (big?: boolean) => (
     <View style={{ height: big ? '100%' : 220, borderRadius: big ? 0 : 20, overflow: 'hidden', backgroundColor: '#111', alignItems: 'center', justifyContent: 'center' }}>
       {m.privacy ? <Text style={{ color: '#ddd', fontWeight: '700' }}>Paused for privacy</Text> : live && url ? <Image source={{ uri: url }} style={{ width: '100%', height: '100%' }} resizeMode="contain" /> : <Text style={{ color: '#ddd', fontWeight: '700' }}>No connection</Text>}
       {live && url ? <Text style={{ position: 'absolute', left: 10, top: 8, color: '#fff', fontSize: 12, fontWeight: '700' }}>● Live view / {m.name}</Text> : null}
@@ -89,7 +89,7 @@ export function MonitorPanel() {
   );
   return (
     <>
-      <Pressable onPress={() => live && setFull(true)}><Preview /></Pressable>
+      <Pressable onPress={() => live && setFull(true)}>{preview()}</Pressable>
       <T sub>{m.privacy ? 'Streaming paused' : live ? `Camera connected · updated ${fmtClock(m.last_seen!)}` : `No connection · Last connected ${m.last_seen ? fmtWhen(m.last_seen) : 'never'}`}</T>
       <Row>
         <Btn small label="Full screen" kind="soft" style={{ flex: 1 }} disabled={!live} onPress={() => setFull(true)} />
@@ -109,7 +109,7 @@ export function MonitorPanel() {
       <T sub size={12}>A still image refreshes every few seconds. It is not a medical device or a guarantee of safety — always follow safe-sleep guidance.</T>
       <Modal visible={full} animationType="fade" onRequestClose={() => setFull(false)}>
         <View style={{ flex: 1, backgroundColor: '#000' }}>
-          <Preview big />
+          {preview(true)}
           <Pressable onPress={() => setFull(false)} style={{ position: 'absolute', right: 16, top: 44, padding: 10, backgroundColor: '#0008', borderRadius: 20 }}><Text style={{ color: '#fff', fontWeight: '700' }}>Close</Text></Pressable>
         </View>
       </Modal>

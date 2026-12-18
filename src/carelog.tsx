@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, View } from 'react-native';
 import { useKobbi } from './store';
 import { useNav, Page } from './nav';
 import { Btn, Card, Chip, Confirm, DateTimeSheet, Empty, Field, Header, Link, ListRow, MlInput, MonthGrid, Row, Seg, Sheet, Stat, T, Tile, fmtDate, fmtWhen, sameDay, useTheme, useTick } from './ui';
@@ -432,7 +432,7 @@ function BabySleep() {
       out.push({ start: s, days: ds.length, avg: ds.reduce((a, d) => a + dayTotals(k.events, d).sleepMs, 0) / ds.length });
     }
     return out;
-  }, [k.events.length]);
+  }, [k.events]);
   return (
     <>
       <Seg options={[['day', 'Day'], ['week', 'Week'], ['trends', 'Trends']]} value={view} onChange={(v) => { setView(v); if (v !== 'week') setWeekOf(null); }} />

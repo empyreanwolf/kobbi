@@ -143,7 +143,7 @@ export function BottleScreen() {
  * Nursing (direct breastfeeding): per-side timers, no volume assumed
  * ===================================================================== */
 const NURSE_KEY = 'kobbi:nursing:v2';
-interface NurseState { left: number; right: number; active: 'L' | 'R' | null; since: number; first: 'L' | 'R' | null; startedAt: string | null; alarm: number; nudge: string | null }
+interface NurseState { left: number; right: number; active: 'L' | 'R' | null; since: number; first: 'L' | 'R' | null; lastSide?: 'L' | 'R' | null; startedAt: string | null; alarm: number; nudge: string | null }
 const blankNurse: NurseState = { left: 0, right: 0, active: null, since: 0, first: null, startedAt: null, alarm: 0, nudge: null };
 export async function nursingInProgress() {
   const s: NurseState | null = JSON.parse((await AsyncStorage.getItem(NURSE_KEY)) || 'null');
@@ -181,7 +181,7 @@ export function NursingScreen() {
       await cancelNudge(nudge);
       nudge = await nudgeIn(s.alarm * 60, 'Time to switch sides? 🤱', `${s.alarm} minutes on this side.`);
     }
-    put({ ...b, active: side, since: Date.now(), first: b.first ?? side, startedAt: b.startedAt ?? new Date().toISOString(), nudge });
+    put({ ...b, active: side, since: Date.now(), first: b.first ?? side, lastSide: side, startedAt: b.startedAt ?? new Date().toISOString(), nudge });
   };
   const pause = () => put(bank(s));
   const last = k.events.find((e) => e.type === 'feed' && e.subtype === 'nursing');
@@ -191,7 +191,7 @@ export function NursingScreen() {
   const finish = async () => {
     setBusy(true);
     const b = bank(s);
-    const endSide: 'L' | 'R' | null = s.active ?? (b.right > 0 && b.left > 0 ? (b.first === 'L' ? 'R' : 'L') : b.right > 0 ? 'R' : b.left > 0 ? 'L' : null);
+    const endSide: 'L' | 'R' | null = s.active ?? s.lastSide ?? (b.right > 0 ? 'R' : b.left > 0 ? 'L' : null);
     const start = b.startedAt ?? new Date(Date.now() - (b.left + b.right) * 1000).toISOString();
     await k.addEvent({
       type: 'feed', subtype: 'nursing', started_at: start, ended_at: new Date().toISOString(),
@@ -247,7 +247,7 @@ export function NursingScreen() {
         {Side({ side: 'R' })}
       </Row>
       <Row>
-        <Btn label="Start / resume" style={{ flex: 1 }} disabled={!!s.active} onPress={() => start(s.active ?? (s.left || s.right ? (s.first === 'L' && s.right === 0 ? 'L' : s.first ?? 'L') : suggested ?? 'L'))} />
+        <Btn label="Start / resume" style={{ flex: 1 }} disabled={!!s.active} onPress={() => start(s.lastSide ?? suggested ?? 'L')} />
         <Btn label="Pause" kind="ghost" style={{ flex: 1 }} disabled={!s.active} onPress={pause} />
       </Row>
       <ListRow title="Alarm" sub={s.alarm ? `Every ${s.alarm} min on a side` : 'Off · Set interval'} onPress={() => setAlarmSheet(true)} />

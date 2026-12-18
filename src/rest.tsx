@@ -4,7 +4,7 @@ import * as LocalAuthentication from 'expo-local-authentication';
 import * as Notifications from 'expo-notifications';
 import { useKobbi } from './store';
 import { useNav, Page } from './nav';
-import { Btn, Card, Confirm, DateTimeSheet, Empty, Field, Header, Link, ListRow, Row, Sheet, T, Toggle, fmtWhen, useTheme } from './ui';
+import { Btn, Card, Confirm, DateTimeSheet, Empty, Field, Header, Link, ListRow, Row, Sheet, T, Toggle, fmtWhen, shareText, useTheme } from './ui';
 import { MOOD_WORDS, localDay, usePersonal } from './personal';
 import { estimateLastNight, affirmation } from './wellbeing';
 
@@ -147,7 +147,7 @@ export function SupportScreen() {
       <Sheet visible={!!to} title="Preview message" onClose={() => setTo(null)}>
         <T sub size={13}>This is exactly what they will read. Edit it if you like.</T>
         <Field multiline value={msg} onChangeText={setMsg} />
-        <Btn label="Send with…" onPress={async () => { await Share.share({ message: msg }); setTo(null); }} />
+        <Btn label="Send with…" onPress={async () => { await shareText(msg, k.say); setTo(null); }} />
       </Sheet>
     </Page>
   );

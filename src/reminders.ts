@@ -112,7 +112,7 @@ export function nextFeedAt(f: Family, evs: Ev[], wakeToFeed: boolean): { at: num
   const lastFeed = evs.find((e) => e.type === 'feed');
   if (rule.snoozeUntil && new Date(rule.snoozeUntil).getTime() > Date.now()) return { at: new Date(rule.snoozeUntil).getTime(), off: false, manual: true };
   // a manual time stays until a feed is saved after it was set (early log cancels it)
-  if (rule.at && (!lastFeed || rule.earlyCancel === false || new Date(lastFeed.started_at).getTime() < new Date((rule as any).setAt ?? 0).getTime()))
+  if (rule.at && new Date(rule.at).getTime() > Date.now() - 30 * 60_000 && (!lastFeed || rule.earlyCancel === false || new Date(lastFeed.started_at).getTime() < new Date((rule as any).setAt ?? 0).getTime()))
     return { at: new Date(rule.at).getTime(), off: false, manual: true };
   const p = predict(evs, f.baby_birth, f.baby_name, wakeToFeed).find((x) => x.key === 'feed');
   return { at: p?.at ?? null, off: false, manual: false };
