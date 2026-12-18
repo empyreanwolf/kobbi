@@ -12,7 +12,8 @@ import { DiaperSheet, StartSleepSheet, WakeSheet, nursingInProgress } from './fl
 import { MOOD_WORDS, localDay, usePersonal } from './personal';
 import { useWeather, wxIcon, wxWord } from './weather';
 import { blooms, DECOR, placedDecor } from './game';
-import { contextualTips } from './wellbeing';
+import { contextualTips, estimateLastNight } from './wellbeing';
+import { isMonthBirthday, monthAge } from './gallery';
 import { useMonitors } from './monitor';
 import { Ev, Family, Member, Shortcut } from './types';
 
@@ -28,7 +29,7 @@ function greeting(label: string, night: boolean, sleeping: boolean, baby: string
 }
 
 /* ---------------- nursery scene ---------------- */
-function Nursery({ me, sleeping, onCot, reduce }: { me?: Member; sleeping: boolean; onCot: () => void; reduce: boolean }) {
+function Nursery({ me, sleeping, onCot, reduce, tired, party }: { me?: Member; sleeping: boolean; onCot: () => void; reduce: boolean; tired?: boolean; party?: boolean }) {
   const k = useKobbi();
   const t = useTheme();
   const night = t.dark;
@@ -46,6 +47,7 @@ function Nursery({ me, sleeping, onCot, reduce }: { me?: Member; sleeping: boole
       </View>
       {decor.has('rainbow') ? <Text style={{ position: 'absolute', left: 120, top: 14, fontSize: 30, opacity: night ? 0.4 : 0.9 }}>🌈</Text> : null}
       {decor.has('frame') ? <Text style={{ position: 'absolute', left: 170, top: 24, fontSize: 24 }}>🖼️</Text> : null}
+      {party ? <Text accessibilityLabel="Balloons and cake for the monthly birthday" style={{ position: 'absolute', left: 116, top: 70, fontSize: 30 }}>🎈🎂🎈</Text> : null}
       {/* shelf */}
       <View style={{ position: 'absolute', right: 16, top: 40, width: 110, alignItems: 'center' }}>
         <Text style={{ fontSize: 18 }}>{['teddy', 'lamp', 'bookshelf'].filter((x) => decor.has(x)).map((x) => DECOR.find((d) => d.key === x)!.icon).join(' ') || '🧸'}</Text>
@@ -57,7 +59,7 @@ function Nursery({ me, sleeping, onCot, reduce }: { me?: Member; sleeping: boole
       {decor.has('planter') ? <Text style={{ position: 'absolute', left: 8, bottom: 30, fontSize: 30 }}>🪴</Text> : null}
       {/* caregiver (+ baby in arms when awake) */}
       <View style={{ position: 'absolute', left: 60, bottom: 12 }}>
-        {me ? <Person cfg={avatarOf(me)} name={me.label} label={undefined} size={108} tired={false} /> : null}
+        {me ? <Person cfg={avatarOf(me)} name={me.label} label={undefined} size={108} tired={tired} /> : null}
         {!sleeping ? (
           <Image source={ART.baby.src} accessibilityLabel={`${k.family?.baby_name} in ${me?.label}'s arms`} style={{ position: 'absolute', left: 24, top: 70, width: babyH * ART.baby.ratio * 1.25, height: babyH * 1.25, opacity: night ? 0.72 : 1 }} resizeMode="contain" />
         ) : null}
@@ -101,7 +103,16 @@ export function HomeScreen() {
     if (top) nursingInProgress().then(setNursing);
   }, [top]);
   const unread = useUnread();
+  const [restH, setRestH] = useState<number | null>(null);
+  useEffect(() => {
+    if (top && new Date().getHours() < 12) estimateLastNight(events.filter((e) => e.member_id === k.meId)).then(setRestH);
+  }, [top]);
   if (!family) return null;
+  const birthday = isMonthBirthday(family.baby_birth);
+  const months = monthAge(family.baby_birth);
+  // private: only this person's own mood history, never shown to the family
+  const recentMoods = mood.rows.filter((r) => r.data?.mood && r.day && Date.now() - new Date(r.day + 'T12:00:00').getTime() < 4 * 86400000).slice(0, 3);
+  const lowRun = recentMoods.length >= 3 && recentMoods.every((r) => r.data.mood === 'rainy' || r.data.mood === 'stormy');
   const sleeping = activeSleep(events);
   const night = isNightNow(settings);
   const onDuty = k.onDuty;
@@ -181,7 +192,24 @@ export function HomeScreen() {
       <View style={{ alignSelf: 'flex-start', backgroundColor: t.card, borderColor: t.border, borderWidth: 1, borderRadius: 18, borderBottomLeftRadius: 4, paddingHorizontal: 14, paddingVertical: 10, maxWidth: '92%' }}>
         <T>{greeting(me?.label ?? 'there', night, !!sleeping, family.baby_name)}</T>
       </View>
-      <Nursery me={me} sleeping={!!sleeping} reduce={settings.reduceMotion} onCot={() => k.canLog && setSheet(sleeping ? 'wake' : 'sleep')} />
+      <Nursery me={me} sleeping={!!sleeping} reduce={settings.reduceMotion} tired={restH !== null && restH < 5} party={birthday} onCot={() => k.canLog && setSheet(sleeping ? 'wake' : 'sleep')} />
+      {birthday ? (
+        <Card style={{ borderColor: t.accent, borderWidth: 2 }}>
+          <T bold size={17}>🎂 {family.baby_name} is {months === 12 ? 'one year old' : `${months} month${months > 1 ? 's' : ''} old`} today!</T>
+          <Btn testID="capture-moment" small label="📸 Capture the moment" onPress={() => nav.push('portrait', { m: Math.min(12, Math.max(1, months)) })} />
+        </Card>
+      ) : null}
+      {lowRun ? (
+        <Card>
+          <T bold>A few heavy days 💛</T>
+          <T sub size={13}>You've felt rainy or stormy for a few days. That's common with a new baby, and you don't have to carry it alone. Only you can see this.</T>
+          <Row>
+            <Btn small kind="soft" label="Find support" style={{ flex: 1 }} onPress={() => nav.push('support')} />
+            <Btn small kind="ghost" label="My Rest" style={{ flex: 1 }} onPress={() => nav.push('myRest')} />
+          </Row>
+        </Card>
+      ) : null}
+      {restH !== null && restH < 5 && !lowRun ? <T sub size={13}>☕ Looks like about {restH} h of broken sleep last night — be gentle with yourself. <Text onPress={() => nav.push('myRest')} style={{ textDecorationLine: 'underline' }}>Check</Text></T> : null}
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>

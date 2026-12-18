@@ -2,14 +2,14 @@
   "expo": {
     "name": "Kobbi",
     "slug": "kobbi",
-    "version": "2.0.2",
+    "version": "2.0.3",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.inkmaginary.kobbi",
-      "buildNumber": "11",
+      "buildNumber": "12",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Kobbi uses your location to show nearby pediatricians and urgent care.",
         "NSPhotoLibraryUsageDescription": "Kobbi uses your photos for milestone portraits.",
@@ -26,7 +26,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.inkmaginary.kobbi",
-      "versionCode": 11
+      "versionCode": 12
     },
     "web": {
       "favicon": "./assets/favicon.png",

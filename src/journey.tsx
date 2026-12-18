@@ -213,6 +213,11 @@ function Milestones() {
   return (
     <>
       <T bold>Capture a first</T>
+      <Row style={{ flexWrap: 'wrap' }}>
+        {['First smile', 'First roll', 'First laugh', 'First solid', 'First tooth'].map((x) => (
+          <Chip key={x} small label={x} onPress={() => { open(null); setTitle(x); }} />
+        ))}
+      </Row>
       {CATS.map((c) => <ListRow key={c.key} icon={c.icon} title={c.name} sub={c.ex[0]} onPress={() => open(c)} />)}
       <Row>
         <Btn label="Custom milestone" kind="soft" style={{ flex: 1 }} onPress={() => open(null)} />

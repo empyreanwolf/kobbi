@@ -7,7 +7,7 @@ import {
   BottlePicker, Btn, Card, Chip, Confirm, DateTimeSheet, Empty, Field, Header, Keypad, Link, ListRow, MlInput, Row, Seg, Sheet, T,
   WhenLine, fmtDate, fmtWhen, useTheme, useTick,
 } from './ui';
-import { Batch, activeBatches, describe, fmtClock, fmtMin, fmtSec, isToday, memberName, remaining } from './records';
+import { Batch, activeBatches, fmtClock, fmtMin, fmtSec, freshness, isToday, memberName, remaining } from './records';
 import { ageDays } from './reminders';
 import { cancelNudge, nudgeIn } from './notify';
 import { usePersonal } from './personal';
@@ -17,9 +17,25 @@ import { Ev } from './types';
  * Bottle feeding
  * ===================================================================== */
 type Milk = 'ebm' | 'formula' | 'combo';
+/** After a feed at night: one tap to start the sleep timer (Master §3 post-feed timer). */
+function AskSleep() {
+  const k = useKobbi();
+  const [done, setDone] = useState(false);
+  const h = new Date().getHours();
+  const running = k.events.find((e) => e.type === 'sleep' && !e.ended_at);
+  if (!(h >= 19 || h < 7) || running || !k.canLog) return done ? <T center>🌙 Sleep timer started</T> : null;
+  return (
+    <Card>
+      <T bold>Did {k.family?.baby_name} fall asleep?</T>
+      <Btn testID="ask-sleep" small label="Yes — start sleep timer" onPress={async () => { await k.addEvent({ type: 'sleep', started_at: new Date().toISOString(), data: { kind: 'night' } }); setDone(true); }} />
+    </Card>
+  );
+}
+
 export function BottleScreen() {
   const k = useKobbi();
   const nav = useNav();
+  const t = useTheme();
   const edit: Ev | undefined = nav.params?.edit;
   const lastOf = (st: string) => k.events.find((e) => e.type === 'feed' && e.subtype === st)?.ml;
   const age = k.family ? ageDays(k.family.baby_birth) : 30;
@@ -42,6 +58,7 @@ export function BottleScreen() {
   const batches = activeBatches(k.events).filter((b) => (b.data.state ?? '') !== 'thawing');
   const batch = batches.find((b) => b.id === batchId) as Batch | undefined;
   const Picker = input === 'scroll' ? BottlePicker : MlInput;
+  const thawed = !edit && milk !== 'formula' ? batches.find((b) => b.data.state === 'thawed' && !freshness(b).expired && remaining(b) > 0) : undefined;
 
   const save = async () => {
     setBusy(true);
@@ -72,6 +89,7 @@ export function BottleScreen() {
           <T bold size={28}>{total} mL consumed</T>
           <T sub>{fmtDate(when)} · {fmtClock(when.toISOString())}</T>
         </Card>
+        <AskSleep />
         <Btn testID="back-home" label="Back to Home" onPress={() => nav.reset('home')} />
         <Btn label="View Care Log" kind="ghost" onPress={() => nav.reset('log')} />
       </Page>
@@ -108,6 +126,13 @@ export function BottleScreen() {
     <Page>
       <Header title="Bottle Feeding" onBack={() => nav.pop()} />
       <WhenLine value={when} onChange={setWhen} />
+      {thawed ? (
+        <Card style={{ borderColor: t.ink, borderWidth: 2 }}>
+          <T bold>🧊 Use thawed milk first</T>
+          <T sub size={13}>{thawed.data.label ?? 'Batch'} · {remaining(thawed)} mL left · thawed {fmtWhen(thawed.data.thawedAt!)}</T>
+          {batchId === thawed.id ? <T size={13}>Linked to this feed ✓</T> : <Btn small kind="soft" label="Use this batch" onPress={() => setBatchId(thawed.id)} />}
+        </Card>
+      ) : null}
       <T bold>Milk Type</T>
       <Seg options={[['ebm', 'Breast Milk'], ['formula', 'Formula'], ['combo', 'Combo']]} value={milk} onChange={(m) => { setMilk(m); if (!edit) setOne(lastOf(m) ?? one); }} />
       {milk === 'combo' ? (
@@ -128,6 +153,7 @@ export function BottleScreen() {
           <Picker testID="ml-one" label={milk === 'combo' ? 'Combined amount' : milk === 'ebm' ? 'Breast milk' : 'Formula'} value={one} onChange={setOne} />
         )}
       </Row>
+      {!separate ? <Row style={{ justifyContent: 'center' }}>{[30, 60, 90, 120].map((v) => <Chip key={v} small label={`${v} mL`} on={one === v} onPress={() => setOne(v)} />)}</Row> : null}
       <Card>
         <Row style={{ justifyContent: 'space-between' }}>
           <T sub>Total consumed</T>
@@ -201,7 +227,7 @@ export function NursingScreen() {
     await cancelNudge(s.nudge);
     await AsyncStorage.removeItem(NURSE_KEY);
     setBusy(false);
-    nav.replace('saved', { title: 'Nursing saved', line: `${fmtMin((b.left + b.right) * 1000)} · L ${Math.round(b.left / 60)} min · R ${Math.round(b.right / 60)} min` });
+    nav.replace('saved', { askSleep: true, title: 'Nursing saved', line: `${fmtMin((b.left + b.right) * 1000)} · L ${Math.round(b.left / 60)} min · R ${Math.round(b.right / 60)} min` });
   };
   if (!loaded) return null;
 
@@ -381,10 +407,10 @@ export function PumpScreen() {
         <Row style={{ alignItems: 'flex-start' }}>
           {mode === 'lr' ? (
             <>
-              <Picker label="Left (L)" value={lm} onChange={setLm} />
-              <Picker label="Right (R)" value={rm} onChange={setRm} />
+              <Picker label="Left (L)" value={lm} onChange={setLm} max={600} />
+              <Picker label="Right (R)" value={rm} onChange={setRm} max={600} />
             </>
-          ) : <Picker label="Combined amount" value={tm} onChange={setTm} />}
+          ) : <Picker label="Combined amount" value={tm} onChange={setTm} max={600} />}
         </Row>
         <Card>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -458,6 +484,7 @@ export function SavedScreen() {
         {p.line ? <T center>{p.line}</T> : null}
         {p.note ? <T sub center size={13}>{p.note}</T> : null}
       </Card>
+      {p.askSleep ? <AskSleep /> : null}
       <Btn label="Back to Home" onPress={() => nav.reset('home')} />
       <Btn label="View Care Log" kind="ghost" onPress={() => nav.reset('log')} />
     </Page>

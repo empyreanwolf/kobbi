@@ -141,10 +141,14 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
   const patch = useCallback((p: Partial<State> | ((st: State) => Partial<State>)) => setS((st) => ({ ...st, ...(typeof p === 'function' ? p(st) : p) })), []);
   const fail = useCallback((e: unknown) => patch({ error: friendly(e) }), [patch]);
   const toastT = useRef<any>(null);
-  const offlineAt = useRef(0);
+  // a background note (offline save, sleep auto-ended) stays visible when a screen confirms its save right after
+  const sticky = useRef<{ text: string; at: number } | null>(null);
+  const note = (text: string) => {
+    sticky.current = { text, at: Date.now() };
+  };
   const say = useCallback((msg: string) => {
-    // keep the offline note visible when a screen confirms the save right after it
-    if (Date.now() - offlineAt.current < 2000 && !/sync when online/.test(msg)) msg = `${msg} · on this phone, will sync when online`;
+    const st = sticky.current;
+    if (st && Date.now() - st.at < 2500 && !msg.includes(st.text)) msg = `${msg} · ${st.text}`;
     patch({ toast: msg });
     clearTimeout(toastT.current);
     toastT.current = setTimeout(() => patch({ toast: null }), 2600);
@@ -202,7 +206,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         outbox.current.push(o);
         saveOutbox();
         say('Saved on this phone · will sync when online');
-        offlineAt.current = Date.now();
+        note('on this phone, will sync when online');
       } else throw e;
     }
   }, [flush]);
@@ -397,6 +401,15 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       patch((cur) => ({ events: sortEv([row, ...cur.events.filter((x) => x.id !== row.id)]) }));
       try {
         await write({ op: 'insert', row });
+        if (row.type === 'feed' || row.type === 'diaper') {
+          const asleep = ref.current.events.find((x) => x.type === 'sleep' && !x.ended_at && x.started_at < row.started_at);
+          if (asleep) {
+            await updateEvent(asleep.id, { ended_at: row.started_at });
+            const msg = `sleep ended at ${new Date(row.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase()}`;
+            say(msg.charAt(0).toUpperCase() + msg.slice(1));
+            note(msg);
+          }
+        }
         return row;
       } catch (err) {
         patch((cur) => ({ events: cur.events.filter((x) => x.id !== row.id) }));

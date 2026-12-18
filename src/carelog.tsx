@@ -12,6 +12,8 @@ import { RestPanel } from './rest';
 import { Ev } from './types';
 
 const careOnly = (evs: Ev[]) => evs.filter((e) => CARE_TYPES.has(e.type));
+/** Records for a day, including a sleep that started the evening before and ended on this day. */
+const recordsOn = (evs: Ev[], d: Date) => careOnly(evs).filter((e) => onDay(e.started_at, d) || (e.type === 'sleep' && !!e.ended_at && onDay(e.ended_at, d)));
 
 function RecordRow({ e }: { e: Ev }) {
   const k = useKobbi();
@@ -42,7 +44,7 @@ function Today() {
   const nav = useNav();
   const now = new Date();
   const tot = useMemo(() => dayTotals(k.events, now), [k.events]);
-  const recent = careOnly(tot.records).slice(0, 8);
+  const recent = recordsOn(k.events, now).slice(0, 8);
   return (
     <>
       <T bold size={17}>{k.family!.baby_name} / {now.toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' })}</T>
@@ -80,7 +82,7 @@ function History({ day, setDay }: { day: Date; setDay: (d: Date) => void }) {
   const [f, setF] = useState<'all' | 'feed' | 'sleep' | 'diaper'>('all');
   const [cal, setCal] = useState(false);
   const [month, setMonth] = useState(day);
-  const list = careOnly(k.events).filter((e) => onDay(e.started_at, day) && (f === 'all' || describe(e).kind === f));
+  const list = recordsOn(k.events, day).filter((e) => f === 'all' || describe(e).kind === f);
   const shift = (n: number) => {
     const d = new Date(day);
     d.setDate(d.getDate() + n);

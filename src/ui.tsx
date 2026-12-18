@@ -377,7 +377,7 @@ export function BottlePicker({ label, value, onChange, max = 400, testID }: { la
 }
 
 /** Exact mL entry. */
-export function MlInput({ label, value, onChange, testID }: { label: string; value: number; onChange: (v: number) => void; testID?: string }) {
+export function MlInput({ label, value, onChange, testID }: { label: string; value: number; onChange: (v: number) => void; testID?: string; max?: number }) {
   const t = useTheme();
   return (
     <View style={{ alignItems: 'center', gap: 6, flex: 1 }}>

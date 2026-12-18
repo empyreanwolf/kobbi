@@ -450,6 +450,17 @@ export function GroupScreen() {
         ) : owl ? (
           <>
             <T sub size={13}>Short messages from parents awake right now. Be gentle — everyone's tired.</T>
+            <Row style={{ flexWrap: 'wrap' }}>
+              {[['☕', 'Sending a cup of tea to everyone up right now'], ['💛', 'Sending a heart to the night shift'], ['🙌', 'High-five, night owls — you’ve got this']].map(([icon, text]) => (
+                <Btn key={icon} small kind="soft" label={`${icon} Send`} onPress={async () => {
+                  const alias = (await sb!.from('profiles').select('alias').eq('user_id', k.user!.id).single()).data?.alias;
+                  const r = await sb!.from('posts').insert({ group_id: g.id, body: `${icon} ${text}`, alias });
+                  if (r.error) return k.fail(r.error);
+                  k.say('Sent');
+                  load();
+                }} />
+              ))}
+            </Row>
             <Row>
               <View style={{ flex: 1 }}><Field placeholder="Say hi to the night owls…" value={msg} onChangeText={setMsg} maxLength={500} /></View>
               <Btn label="Send" disabled={!msg.trim()} onPress={async () => {
