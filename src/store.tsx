@@ -1,14 +1,17 @@
 import 'react-native-url-polyfill/auto';
 import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
-import { AppState } from 'react-native';
+import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { Ev, Family, FamilyPrefs, Handover, Member, Settings } from './types';
 import { SUPABASE_URL as SB_URL, SUPABASE_KEY as SB_KEY } from './config';
 
 export const cloud = !!(SB_URL && SB_KEY);
+/** Where the link in sign-in emails opens (must be listed under Supabase → Auth → URL Configuration). */
+export const APP_WEB_URL = 'https://kobbi-five.vercel.app';
+const redirectTo = () => (Platform.OS === 'web' && typeof window !== 'undefined' ? window.location.origin : APP_WEB_URL);
 export const sb: SupabaseClient | null = cloud
-  ? createClient(SB_URL, SB_KEY, { auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: false } })
+  ? createClient(SB_URL, SB_KEY, { auth: { storage: AsyncStorage, persistSession: true, autoRefreshToken: true, detectSessionInUrl: Platform.OS === 'web' } })
   : null;
 
 const LOCAL_KEY = 'kobbi:local:v1';
@@ -437,14 +440,14 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
 
       async sendCode(email, mode) {
         return !!(await run(async () => {
-          const r = await sb!.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: mode === 'signup' } });
+          const r = await sb!.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: mode === 'signup', emailRedirectTo: redirectTo() } });
           if (r.error) throw r.error;
           return true;
         }));
       },
       async linkEmail(email) {
         return !!(await run(async () => {
-          const r = await sb!.auth.updateUser({ email: email.trim().toLowerCase() });
+          const r = await sb!.auth.updateUser({ email: email.trim().toLowerCase() }, { emailRedirectTo: redirectTo() });
           if (r.error) throw r.error;
           return true;
         }));

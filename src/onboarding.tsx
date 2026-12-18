@@ -198,6 +198,7 @@ function Verify({ email, mode, onBack, link }: { email: string; mode: 'signup' |
         style={{ position: 'absolute', opacity: 0, height: 1, width: 1 }}
       />
       <T sub size={13} center>Use the latest code only.</T>
+      <T sub size={12} center>Email shows a “Confirm” link instead of a code? Tap it on this phone — it signs you in on the Kobbi web app.</T>
       <Btn testID="verify" label={busy ? 'Checking…' : 'Verify email'} disabled={busy || code.length < 6} onPress={() => verify()} />
       <Row style={{ justifyContent: 'center', gap: 20 }}>
         <Link label={wait ? `Resend code (${wait}s)` : 'Resend code'} onPress={async () => {

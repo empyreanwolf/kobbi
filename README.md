@@ -50,3 +50,8 @@ New: genderless avatar wardrobe, Cozy Quests + Building Bricks + nursery decor +
 - Family photos (Baby's Firsts, monthly portraits) are stored privately in Supabase so everyone in the family sees them.
 - Fixes: growth date was UTC (8 h off in SG), grams typed as kg, month-birthdays for babies born on the 29th–31st,
   invalid birth dates, PDF averages for babies under a week old, fever alert for babies under 3 months.
+
+## Email sign-in (Supabase dashboard, one-time)
+1. Authentication → URL Configuration → Site URL: `https://kobbi-five.vercel.app`; add the same URL to Redirect URLs.
+2. Authentication → Email Templates → **Confirm signup**, **Magic Link** and **Change Email Address**: add the code line `<h2>{{ .Token }}</h2>` so the email shows the 6-digit code the app asks for.
+3. For testers outside your Supabase team: Authentication → SMTP Settings → use your own sender (e.g. Resend).
