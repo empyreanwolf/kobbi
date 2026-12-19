@@ -55,3 +55,11 @@ New: genderless avatar wardrobe, Cozy Quests + Building Bricks + nursery decor +
 1. Authentication → URL Configuration → Site URL: `https://kobbi-five.vercel.app`; add the same URL to Redirect URLs.
 2. Authentication → Email Templates → **Confirm signup**, **Magic Link** and **Change Email Address**: add the code line `<h2>{{ .Token }}</h2>` so the email shows the 6-digit code the app asks for.
 3. For testers outside your Supabase team: Authentication → SMTP Settings → use your own sender (e.g. Resend).
+
+## Developer access (v2.0.4)
+- First screen → **Developer quick start**: no login, test family with sample records, every feature on.
+- Developer accounts (no login) can use the **real Parent Village**, shared between test phones, and are moderators there.
+  Me → Developer tools can switch a phone to a **practice Village** (sample community, this phone only).
+- **Before public launch, turn both off:**
+  1. `src/config.ts` → `DEV_MODE = false` (hides the buttons and tools).
+  2. Supabase SQL editor → `update app_config set value = 'false' where key = 'dev_mode';` (the server stops trusting developer accounts).

@@ -35,7 +35,7 @@ export function MeScreen() {
       <ListRow title="Appearance" sub="Day palettes, Midnight Amber and schedule" onPress={() => nav.push('appearance')} icon="🎨" />
       <ListRow title="Feature preferences" sub="Shortcuts, tools and alerts" onPress={() => nav.push('features')} icon="🧰" />
       <ListRow title="Privacy & security" sub="App lock and connected devices" onPress={() => nav.push('privacy')} icon="🔒" />
-      {DEV_MODE ? <ListRow testID="dev-row" title="Developer tools" sub={k.isDev ? 'On · sample data, Village sandbox' : 'Off'} onPress={() => nav.push('dev')} icon="🛠" /> : null}
+      {DEV_MODE ? <ListRow testID="dev-row" title="Developer tools" sub={k.isDev ? 'On · sample data, Village access' : 'Off'} onPress={() => nav.push('dev')} icon="🛠" /> : null}
       <Row>
         <Btn label="Help & About" kind="soft" style={{ flex: 1 }} onPress={() => nav.push('help')} />
         <Btn label="Log out" kind="ghost" style={{ flex: 1 }} onPress={() => setOut(true)} />
@@ -495,9 +495,10 @@ export function DevScreen() {
       <Header title="Developer tools" onBack={nav.pop} />
       <Card>
         <T bold>Status</T>
-        <T sub size={13}>{`Build ${BUILD}\nAccount: ${k.user?.anon ? 'guest (no login)' : k.user?.email ?? '—'}\nRole: ${k.me ? ROLE[k.me.role] : '—'}\nVillage: ${k.devSandbox ? 'sandbox on this phone (you are a moderator)' : k.user?.anon ? 'locked (turn developer mode on)' : 'real community'}`}</T>
+        <T sub size={13}>{`Build ${BUILD}\nAccount: ${k.user?.anon ? 'guest (no login)' : k.user?.email ?? '—'}\nRole: ${k.me ? ROLE[k.me.role] : '—'}\nVillage: ${k.devSandbox ? 'practice, this phone only (moderator)' : k.devServer ? 'real, shared with testers (moderator)' : k.user?.anon ? 'locked (turn developer mode on)' : 'real community'}`}</T>
       </Card>
-      <Toggle title="Developer mode on this phone" sub="Guest accounts get the Village sandbox and moderator tools." value={k.isDev} onChange={(v) => k.setDev(v)} />
+      <Toggle title="Developer mode on this phone" sub="No-login accounts can use the Village and moderator tools." value={k.isDev} onChange={(v) => k.setDev(v)} />
+      {k.isDev && k.user?.anon ? <Toggle title="Practice Village (this phone only)" sub="Sample parents and posts that nobody else sees. Off = the real Village shared between test phones." value={k.devPractice || !k.devServer} disabled={!k.devServer} onChange={(v) => k.setPractice(v)} /> : null}
       <Btn testID="dev-sample" label={busy ? 'Adding…' : 'Add 3 days of sample records'} kind="soft" disabled={busy} onPress={async () => {
         setBusy(true);
         const ok = await k.addSampleData();
@@ -505,10 +506,10 @@ export function DevScreen() {
         if (ok) k.say('Sample records added');
       }} />
       <Btn label="Turn on every feature" kind="soft" onPress={() => { k.setSettings(allOn); k.say('All features on'); }} />
-      {k.devSandbox ? <Btn label="Reset Village sandbox" kind="soft" onPress={async () => { await resetSandbox(); k.say('Village sandbox reset'); }} /> : null}
+      {k.devSandbox ? <Btn label="Reset practice Village" kind="soft" onPress={async () => { await resetSandbox(); k.say('Practice Village reset'); }} /> : null}
       <Btn label="Open moderator tools" kind="soft" disabled={!k.isMod} onPress={() => nav.push('mod')} />
       <Btn label="Start over as a new developer" kind="danger" onPress={() => setRestart(true)} />
-      <T sub size={12}>Developer access is set by DEV_MODE in src/config.ts. Set it to false before a public release.</T>
+      <T sub size={12}>Before a public release: set DEV_MODE to false in src/config.ts, and turn off dev_mode in the database (see README).</T>
       <Confirm visible={restart} title="Start over?" body="Signs out of this test account. Guest test data can't be opened again after this." yes="Sign out" danger onNo={() => setRestart(false)} onYes={async () => { setRestart(false); await k.signOut(); }} />
     </Page>
   );

@@ -21,6 +21,7 @@ const SETTINGS_KEY = 'kobbi:settings:v2';
 const OUTBOX_KEY = 'kobbi:outbox:v1';
 const JOIN_KEY = 'kobbi:join:v1';
 const DEV_KEY = 'kobbi:dev:v1';
+const PRACTICE_KEY = 'kobbi:dev-practice:v1';
 
 /** RFC4122 v4 id, generated on the device so a log shows instantly and survives being offline. */
 export const uuid = () =>
@@ -68,6 +69,8 @@ interface State {
   pending: number; // writes waiting to sync
   isMod: boolean;
   isDev: boolean; // developer mode on this phone
+  devServer: boolean; // the server treats this guest account as a developer (real Village + moderator)
+  devPractice: boolean; // developer chose the on-phone practice Village
 }
 
 export interface InviteOpts { label: string; invitee?: string; role: 'full' | 'view'; camera: boolean; hours: number }
@@ -78,6 +81,7 @@ interface Api extends State {
   devSandbox: boolean;
   devStart(sample?: boolean): Promise<boolean>;
   setDev(on: boolean): Promise<void>;
+  setPractice(on: boolean): Promise<void>;
   addSampleData(): Promise<boolean>;
   canLog: boolean;
   isAdmin: boolean;
@@ -144,7 +148,7 @@ const toUser = (u: any): AuthUser | null => (u ? { id: u.id, email: u.email ?? n
 const empty = { family: null, members: [], events: [], handovers: [], meId: null, joinPending: null } as const;
 
 export function KobbiProvider({ children }: { children: React.ReactNode }) {
-  const [s, setS] = useState<State>({ ready: false, user: null, ...empty, members: [], events: [], handovers: [], settings: defaultSettings, error: null, toast: null, pending: 0, isMod: false, isDev: false });
+  const [s, setS] = useState<State>({ ready: false, user: null, ...empty, members: [], events: [], handovers: [], settings: defaultSettings, error: null, toast: null, pending: 0, isMod: false, isDev: false, devServer: false, devPractice: false });
   const ref = useRef(s);
   ref.current = s;
   const patch = useCallback((p: Partial<State> | ((st: State) => Partial<State>)) => setS((st) => ({ ...st, ...(typeof p === 'function' ? p(st) : p) })), []);
@@ -268,14 +272,23 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     const [mine, st, mod] = await Promise.all([
       sb!.from('members').select('*').eq('user_id', u.id).order('created_at', { ascending: false }),
       sb!.from('personal').select('id,data').eq('kind', 'settings').limit(1),
-      sb!.from('moderators').select('user_id').eq('user_id', u.id).limit(1),
+      (async () => {
+        // developer phones: register this guest account so the server lets it into the real Village
+        let dev = false;
+        if (DEV_MODE && u.anon && (await AsyncStorage.getItem(DEV_KEY)) === '1') {
+          const r = await sb!.rpc('register_dev');
+          dev = r.data === true;
+        }
+        const m = await sb!.rpc('is_mod');
+        return { dev, mod: m.data === true };
+      })().catch(() => ({ dev: false, mod: false })),
     ]);
     if (mine.error) throw mine.error;
     if (st.data?.[0]) {
       settingsRow.current = st.data[0].id;
       patch((cur) => ({ settings: { ...defaultSettings, ...st.data![0].data, readAt: cur.settings.readAt } }));
     }
-    patch({ isMod: !!mod.data?.length });
+    patch({ isMod: mod.mod, devServer: mod.dev });
     const rows = (mine.data ?? []) as Member[];
     const active = rows.find((r) => r.status === 'active' && (!r.expires_at || new Date(r.expires_at).getTime() > Date.now()));
     if (active) return loadFamily(active.family_id, u.id);
@@ -302,8 +315,8 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      const [raw, ob, dev] = await Promise.all([AsyncStorage.getItem(SETTINGS_KEY), AsyncStorage.getItem(OUTBOX_KEY), AsyncStorage.getItem(DEV_KEY)]);
-      if (DEV_MODE && dev === '1') patch({ isDev: true });
+      const [raw, ob, dev, practice] = await Promise.all([AsyncStorage.getItem(SETTINGS_KEY), AsyncStorage.getItem(OUTBOX_KEY), AsyncStorage.getItem(DEV_KEY), AsyncStorage.getItem(PRACTICE_KEY)]);
+      if (DEV_MODE && dev === '1') patch({ isDev: true, devPractice: practice === '1' });
       const settings = raw ? { ...defaultSettings, ...JSON.parse(raw) } : defaultSettings;
       outbox.current = ob ? JSON.parse(ob) : [];
       if (!sb) {
@@ -317,8 +330,8 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     })();
   }, []);
 
-  // developer sandbox for the Village: guest dev accounts get a practice community on this phone
-  const devSandbox = DEV_MODE && s.isDev && !!s.user?.anon;
+  // developer Village: the real community when the server allows it, else (or by choice) a practice one on this phone
+  const devSandbox = DEV_MODE && s.isDev && !!s.user?.anon && (s.devPractice || !s.devServer);
   setSandbox(devSandbox);
   useEffect(() => {
     if (devSandbox && s.user) loadSandbox(s.user.id);
@@ -462,6 +475,16 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       async setDev(on) {
         await AsyncStorage.setItem(DEV_KEY, on ? '1' : '0');
         patch({ isDev: on });
+        if (sb && ref.current.user?.anon) {
+          // switching on registers this account; off just stops treating it as a developer on this phone
+          const r = on ? await sb.rpc('register_dev') : null;
+          const m = await sb.rpc('is_mod');
+          patch({ devServer: on && r?.data === true, isMod: on && m.data === true });
+        }
+      },
+      async setPractice(on) {
+        await AsyncStorage.setItem(PRACTICE_KEY, on ? '1' : '0');
+        patch({ devPractice: on });
       },
       async devStart(sample = true) {
         return !!(await run(async () => {
@@ -475,6 +498,8 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
             uid = r.data.user!.id;
             patch({ user: toUser(r.data.user) });
           }
+          const reg = await sb.rpc('register_dev');
+          patch({ devServer: reg.data === true, isMod: reg.data === true });
           const birth = sampleBirth();
           const f = await sb.rpc('create_family2', { p_baby_name: 'Dev Baby', p_baby_birth: birth, p_sex: 'male', p_weight: 3.2, p_length: 50, p_name: 'Dev', p_label: 'Mama', p_color: '#E8A87C' });
           if (f.error) throw f.error;
@@ -546,7 +571,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         outbox.current = [];
         settingsRow.current = null;
         if (sb) await sb.auth.signOut().catch(() => {});
-        patch({ ...empty, members: [], events: [], handovers: [], user: null, pending: 0, isMod: false });
+        patch({ ...empty, members: [], events: [], handovers: [], user: null, pending: 0, isMod: false, devServer: false });
       },
       async deleteAccount() {
         return !!(await run(async () => {

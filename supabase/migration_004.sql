@@ -570,3 +570,31 @@ begin
 end $$;
 revoke execute on function public.guard_family() from anon, authenticated, public;
 create trigger guard_family before update on families for each row execute function guard_family();
+
+-- ===== v2.0.4: developer access (applied as migration kobbi_dev_mode) =====
+-- Guest developer accounts can use the real Village and moderate it while dev_mode is on.
+-- Turn off before launch: update app_config set value = 'false' where key = 'dev_mode';
+create table if not exists public.app_config (key text primary key, value jsonb not null);
+alter table public.app_config enable row level security;
+create policy cfg_read on public.app_config for select using (true);
+insert into public.app_config(key, value) values ('dev_mode', 'true') on conflict (key) do nothing;
+create table if not exists public.dev_users (user_id uuid primary key references auth.users(id) on delete cascade, created_at timestamptz not null default now());
+alter table public.dev_users enable row level security;
+create policy dev_read on public.dev_users for select using (user_id = auth.uid());
+create or replace function public.is_dev() returns boolean language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null
+     and coalesce((select value = 'true'::jsonb from app_config where key = 'dev_mode'), false)
+     and exists (select 1 from dev_users where user_id = auth.uid()) $$;
+create or replace function public.register_dev() returns boolean language plpgsql security definer set search_path = public as $$
+begin
+  if auth.uid() is null then raise exception 'not signed in'; end if;
+  if not coalesce((select value = 'true'::jsonb from app_config where key = 'dev_mode'), false) then return false; end if;
+  insert into dev_users(user_id) values (auth.uid()) on conflict do nothing;
+  return true;
+end $$;
+create or replace function public.is_verified() returns boolean language sql stable security definer set search_path = public as $$
+  select auth.uid() is not null and (coalesce((auth.jwt() ->> 'is_anonymous')::boolean, false) = false or is_dev()) $$;
+create or replace function public.is_mod() returns boolean language sql stable security definer set search_path = public as $$
+  select exists (select 1 from moderators where user_id = auth.uid()) or is_dev() $$;
+revoke all on function public.is_dev(), public.register_dev(), public.is_verified(), public.is_mod() from public, anon;
+grant execute on function public.is_dev(), public.register_dev(), public.is_verified(), public.is_mod() to authenticated;

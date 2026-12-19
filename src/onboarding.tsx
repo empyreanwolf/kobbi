@@ -86,7 +86,7 @@ export function Onboarding() {
         {DEV_MODE ? (
           <Card>
             <T bold>🛠 Developer access</T>
-            <T sub size={13}>Skip login. Makes a test family with sample records and turns on every feature, including a practice Village.</T>
+            <T sub size={13}>Skip login. Makes a test family with sample records and turns on every feature, including the Parent Village.</T>
             <Btn testID="dev-start" label={devBusy ? 'Setting up…' : 'Developer quick start'} kind="accent" disabled={devBusy} onPress={async () => { setDevBusy(true); await k.devStart(true); setDevBusy(false); }} />
             <Link label="Start empty (no sample data)" onPress={async () => { setDevBusy(true); await k.devStart(false); setDevBusy(false); }} />
           </Card>

@@ -27,7 +27,7 @@ function useProfile() {
     if (!vdb() || !k.user) return setAlias(null);
     const r = await vdb().from('profiles').select('alias').eq('user_id', k.user.id).maybeSingle();
     setAlias(r.data?.alias ?? null);
-  }, [k.user?.id, k.devSandbox]);
+  }, [k.user?.id, k.devSandbox, k.devServer]);
   useEffect(() => {
     load();
   }, [load]);
@@ -69,7 +69,7 @@ function VillageGate({ children }: { children: React.ReactNode }) {
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
   if (!vdb()) return <Empty text="The Village needs cloud sync." />;
-  if (k.user?.anon && !k.devSandbox)
+  if (k.user?.anon && !k.devSandbox && !k.devServer)
     return (
       <Card>
         <T bold>Join the Parent Village</T>
@@ -96,7 +96,11 @@ function VillageGate({ children }: { children: React.ReactNode }) {
     <>
       {k.devSandbox ? (
         <Card>
-          <T sub size={13}>🛠 Developer sandbox — sample community on this phone only. Posts aren't shared. You're a moderator here.</T>
+          <T sub size={13}>🛠 Practice Village — sample community on this phone only. Posts aren't shared. You're a moderator here.</T>
+        </Card>
+      ) : k.devServer && k.user?.anon ? (
+        <Card>
+          <T sub size={13}>🛠 Developer account — this is the real Village, shared with other testers. You're a moderator.</T>
         </Card>
       ) : null}
       {children}
