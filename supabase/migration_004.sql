@@ -598,3 +598,13 @@ create or replace function public.is_mod() returns boolean language sql stable s
   select exists (select 1 from moderators where user_id = auth.uid()) or is_dev() $$;
 revoke all on function public.is_dev(), public.register_dev(), public.is_verified(), public.is_mod() from public, anon;
 grant execute on function public.is_dev(), public.register_dev(), public.is_verified(), public.is_mod() to authenticated;
+
+-- ===== v2.1.0: Google Photos backup (applied as migration kobbi_google_photos) =====
+create table if not exists public.google_photos (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  refresh_token text not null, album_id text,
+  connected_at timestamptz not null default now(), last_upload timestamptz, last_error text,
+  uploads integer not null default 0
+);
+alter table public.google_photos enable row level security;
+revoke all on public.google_photos from anon, authenticated;

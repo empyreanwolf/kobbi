@@ -6,6 +6,7 @@ import { sb, useKobbi } from './store';
 import { useNav, Page } from './nav';
 import { Btn, Card, Empty, Header, ListRow, Row, T, Toggle, fmtWhen, useTheme, useTick } from './ui';
 import { uploadAt } from './photos';
+import { autoBackup } from './backup';
 import { fmtClock } from './records';
 
 /* Baby monitor using a spare phone as the camera.
@@ -100,6 +101,7 @@ export function MonitorPanel() {
           if (r.error) return k.fail(r.error);
           await k.addEvent({ type: 'photo', started_at: new Date().toISOString(), note: 'Monitor moment', data: { photo: { path: dest }, monitor: true } });
           k.say('Saved to the family gallery');
+          autoBackup(k, { path: dest }, 'monitor', `monitor-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.jpg`);
         }} />
       </Row>
       {!live && !m.privacy ? <Btn label="Reconnect" onPress={() => nav.push('monitorConnect')} /> : null}

@@ -9,6 +9,9 @@ import { AVATAR_COLORS, LABELS } from './theme';
 import { ART } from './avatar';
 import { savePhoto } from './photos';
 import { DEV_MODE } from './config';
+import { autoBackup } from './backup';
+import * as AppleAuthentication from 'expo-apple-authentication';
+import { Provider, apple, appleNativeAvailable, oauth, socialError } from './social';
 
 const TERMS_URL = 'https://kobbi-five.vercel.app/terms.html';
 const PRIVACY_URL = 'https://kobbi-five.vercel.app/privacy.html';
@@ -46,6 +49,47 @@ export function linkJoinCode() {
     return m ? m[1].toUpperCase() : null;
   }
   return null;
+}
+
+/** Continue with Apple / Google. link=true adds it to the current guest account. */
+function SocialButtons({ link, onDone }: { link?: boolean; onDone?: () => void }) {
+  const k = useKobbi();
+  const [busy, setBusy] = useState<Provider | null>(null);
+  const [native, setNative] = useState(false);
+  useEffect(() => {
+    appleNativeAvailable().then(setNative);
+  }, []);
+  const go = async (p: Provider) => {
+    setBusy(p);
+    try {
+      const r = p === 'apple' ? await apple(!!link) : await oauth('google', { link });
+      if (r.ok && Platform.OS !== 'web') {
+        await k.refresh();
+        onDone?.();
+      }
+    } catch (e) {
+      k.say(socialError(e, p));
+    } finally {
+      setBusy(null);
+    }
+  };
+  if (!cloud) return null;
+  return (
+    <>
+      {native ? (
+        <AppleAuthentication.AppleAuthenticationButton
+          buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+          buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+          cornerRadius={14}
+          style={{ width: '100%', height: 48 }}
+          onPress={() => !busy && go('apple')}
+        />
+      ) : (
+        <Btn testID="apple-signin" label={busy === 'apple' ? 'Opening Apple…' : ' Continue with Apple'} kind="ghost" disabled={!!busy} onPress={() => go('apple')} />
+      )}
+      <Btn testID="google-signin" label={busy === 'google' ? 'Opening Google…' : 'Continue with Google'} kind="ghost" disabled={!!busy} onPress={() => go('google')} />
+    </>
+  );
 }
 
 type Step = 'welcome' | 'intro' | 'account' | 'verify' | 'family' | 'baby' | 'join';
@@ -114,8 +158,7 @@ export function Onboarding() {
         <T bold size={26}>{mode === 'signup' ? 'Your account' : 'Account sign-in'}</T>
         <Seg options={[['signup', 'Sign up'], ['login', 'Log in']]} value={mode} onChange={setMode} />
         <T sub size={13}>Each caregiver uses their own account, so private settings stay with the right person.</T>
-        <Btn label=" Continue with Apple" kind="ghost" onPress={() => k.say('Apple sign-in arrives with the App Store version. Use email for now.')} />
-        <Btn label="Continue with Google" kind="ghost" onPress={() => k.say('Google sign-in arrives with the Play Store version. Use email for now.')} />
+        <SocialButtons />
         <T sub size={13}>Or use email</T>
         <Field testID="email" label="Email address" placeholder="name@example.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
         <T sub size={12}>We'll email you a 6-digit code — no password to remember.</T>
@@ -396,7 +439,7 @@ export function SetupComplete() {
   const nav = useNav();
   const photo = nav.params?.photo as string | null;
   useEffect(() => {
-    if (photo && k.family) savePhoto(photo, k.family.id).then((p) => k.updateFamily({ baby_photo: p })).catch(() => {});
+    if (photo && k.family) savePhoto(photo, k.family.id).then((p) => { k.updateFamily({ baby_photo: p }); autoBackup(k, p, 'baby', `${k.family?.baby_name ?? 'baby'}-profile.jpg`, photo); }).catch(() => {});
   }, []);
   return (
     <Page>
@@ -431,6 +474,8 @@ export function LinkEmail() {
       <T sub>You're using Kobbi as a guest. Add your email so you can log in on another phone and join the Parent Village.</T>
       <Field label="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="name@example.com" />
       <Btn label="Send code" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())} onPress={async () => { if (await k.linkEmail(email)) setSent(true); }} />
+      <T sub size={13}>Or keep your family and save the account with</T>
+      <SocialButtons link onDone={() => { k.say('Account saved'); nav.pop(); }} />
       <Link label="‹ Back" onPress={nav.pop} />
     </Page>
   );

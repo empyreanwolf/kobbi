@@ -2,20 +2,21 @@
   "expo": {
     "name": "Kobbi",
     "slug": "kobbi",
-    "version": "2.0.6",
+    "version": "2.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.inkmaginary.kobbi",
-      "buildNumber": "15",
+      "buildNumber": "16",
       "infoPlist": {
         "NSLocationWhenInUseUsageDescription": "Kobbi uses your location to show nearby pediatricians and urgent care.",
         "NSPhotoLibraryUsageDescription": "Kobbi uses your photos for milestone portraits.",
         "NSCameraUsageDescription": "Kobbi uses the camera for invitation QR codes, photos and the spare-phone baby monitor.",
         "NSFaceIDUsageDescription": "Kobbi can lock your private journal with Face ID."
-      }
+      },
+      "usesAppleSignIn": true
     },
     "android": {
       "adaptiveIcon": {
@@ -26,7 +27,7 @@
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.inkmaginary.kobbi",
-      "versionCode": 15
+      "versionCode": 16
     },
     "web": {
       "favicon": "./assets/favicon.png",
@@ -57,6 +58,18 @@
         "expo-local-authentication",
         {
           "faceIDPermission": "Kobbi can lock your private journal with Face ID."
+        }
+      ],
+      "expo-web-browser",
+      "expo-apple-authentication",
+      [
+        "expo-media-library",
+        {
+          "photosPermission": "Kobbi saves copies of your family photos to the Kobbi album when you turn on Photo backup.",
+          "savePhotosPermission": "Kobbi saves copies of your family photos to the Kobbi album when you turn on Photo backup.",
+          "granularPermissions": [
+            "photo"
+          ]
         }
       ]
     ],

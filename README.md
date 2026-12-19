@@ -63,3 +63,32 @@ New: genderless avatar wardrobe, Cozy Quests + Building Bricks + nursery decor +
 - **Before public launch, turn both off:**
   1. `src/config.ts` → `DEV_MODE = false` (hides the buttons and tools).
   2. Supabase SQL editor → `update app_config set value = 'false' where key = 'dev_mode';` (the server stops trusting developer accounts).
+
+## Google & Apple sign-in + Photo backup (v2.1.0)
+Built and live; each part switches on once its keys are added. Until then the buttons say "isn't switched on yet".
+
+**Already done:** Supabase table `google_photos` (server-only), Edge Function `gphotos`, app screens
+(Continue with Google/Apple, guest "save account with Google/Apple", Me → Photo backup).
+
+**Phone Photos backup (Apple Photos on iPhone / gallery on Android):** works now in the phone app, no keys needed.
+
+**Google (free) — sign-in + Google Photos backup**
+1. console.cloud.google.com → new project "Kobbi".
+2. APIs & Services → Library → enable **Photos Library API**.
+3. OAuth consent screen → External → app name Kobbi, support email → Scopes: add
+   `.../auth/photoslibrary.appendonly` → Test users: add your, Regina's and testers' Gmail (up to 100 while in Testing).
+4. Credentials → Create OAuth client ID → **Web application** →
+   Authorized redirect URI: `https://igenbbbsvlaecpwobldd.supabase.co/auth/v1/callback`.
+5. Supabase → Authentication → Sign In / Providers → **Google** → paste Client ID + Secret → Enable.
+6. Supabase → Edge Functions → Secrets → add `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (same values).
+7. Supabase → Authentication → URL Configuration → Redirect URLs: add `https://kobbi-five.vercel.app/**`, `exp://**`, `kobbi://**`.
+8. Supabase → Authentication → Sign In / Providers → turn on **Allow manual linking** (lets guests and email users add Google).
+- Before public launch Google must verify the app (Photos scope is "sensitive"); testers are fine meanwhile.
+
+**Apple (needs Apple Developer Program, US$99/yr)**
+1. developer.apple.com → Identifiers → App ID `com.…kobbi` (your bundle id) → enable **Sign in with Apple**.
+2. Create a **Services ID** (for web/Android) with return URL `https://igenbbbsvlaecpwobldd.supabase.co/auth/v1/callback`
+   and domain `igenbbbsvlaecpwobldd.supabase.co`.
+3. Keys → new key with Sign in with Apple → download the .p8.
+4. Supabase → Providers → **Apple** → Client IDs: your bundle id, the Services ID, and `host.exp.Exponent` (for Expo Go);
+   Secret: generate from the .p8 (Supabase docs link on that page) → Enable. The secret expires every 6 months.

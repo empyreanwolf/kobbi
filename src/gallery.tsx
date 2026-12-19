@@ -9,6 +9,7 @@ import { useKobbi } from './store';
 import { useNav, Page } from './nav';
 import { Btn, Card, Confirm, Empty, Header, ListRow, Row, Seg, Sheet, T, useTheme } from './ui';
 import { PhotoImage, photoOf, savePhoto, usePhotoUri } from './photos';
+import { autoBackup } from './backup';
 import { brickLedger, milkJourney } from './game';
 import { memberName } from './records';
 import { Ev } from './types';
@@ -155,6 +156,7 @@ export function PortraitScreen() {
       if (existing) await k.deleteEvent(existing.id);
       await k.addEvent({ type: 'photo', started_at: new Date().toISOString(), data: { photo, month: m, style: `${crop === 'face' ? 'Face' : 'Full body'} / ${bg.k}` } });
       k.say(`Saved privately to month ${mm(m)}`);
+      autoBackup(k, photo, 'portrait', `month-${mm(m)}.jpg`, out);
       nav.pop();
     } catch (e) {
       k.fail(e);

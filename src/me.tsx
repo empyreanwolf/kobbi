@@ -14,6 +14,9 @@ import { PhotoImage, savePhoto } from './photos';
 import { BUILD } from './version';
 import { DEV_MODE } from './config';
 import { resetSandbox } from './villageMock';
+import { GStatus, KIND_LABEL, allPhotos, autoBackup, backupPhoto, connectGoogle, googleDisconnect, googleStatus, phoneBackupSupported, phoneName } from './backup';
+import { socialError } from './social';
+import { BackupKind } from './types';
 import { AvatarCfg, Member, Shortcut, ThemeKey } from './types';
 
 const ROLE: Record<Member['role'], string> = { owner: 'Family admin', full: 'Caregiver', view: 'View only' };
@@ -34,6 +37,7 @@ export function MeScreen() {
       <ListRow title="My wellbeing" sub="Mood, routine and private rest" onPress={() => nav.push('myRest')} icon="🌿" />
       <ListRow title="Appearance" sub="Day palettes, Midnight Amber and schedule" onPress={() => nav.push('appearance')} icon="🎨" />
       <ListRow title="Feature preferences" sub="Shortcuts, tools and alerts" onPress={() => nav.push('features')} icon="🧰" />
+      <ListRow testID="backup-row" title="Photo backup" sub={k.settings.backupGoogle || k.settings.backupPhone ? `On · ${[k.settings.backupPhone ? phoneName : '', k.settings.backupGoogle ? 'Google Photos' : ''].filter(Boolean).join(' + ')}` : 'Copy photos to Google Photos or Apple Photos'} onPress={() => nav.push('photoBackup')} icon="🖼️" />
       <ListRow title="Privacy & security" sub="App lock and connected devices" onPress={() => nav.push('privacy')} icon="🔒" />
       {DEV_MODE ? <ListRow testID="dev-row" title="Developer tools" sub={k.isDev ? 'On · sample data, Village access' : 'Off'} onPress={() => nav.push('dev')} icon="🛠" /> : null}
       <Row>
@@ -222,7 +226,10 @@ function BabySheet({ visible, onClose }: { visible: boolean; onClose: () => void
           </Row>
           <Btn kind="soft" label="Change photo" onPress={async () => {
             const r = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.7, allowsEditing: true, aspect: [1, 1] });
-            if (!r.canceled) k.updateFamily({ baby_photo: await savePhoto(r.assets[0].uri, f.id) });
+            if (r.canceled) return;
+            const p = await savePhoto(r.assets[0].uri, f.id);
+            await k.updateFamily({ baby_photo: p });
+            autoBackup(k, p, 'baby', `${f.baby_name}-profile.jpg`, r.assets[0].uri);
           }} />
           <Btn label="Save" disabled={!name.trim()} onPress={async () => { await k.updateFamily({ baby_name: name.trim(), baby_birth: iso }); onClose(); }} />
         </>
@@ -511,6 +518,118 @@ export function DevScreen() {
       <Btn label="Start over as a new developer" kind="danger" onPress={() => setRestart(true)} />
       <T sub size={12}>Before a public release: set DEV_MODE to false in src/config.ts, and turn off dev_mode in the database (see README).</T>
       <Confirm visible={restart} title="Start over?" body="Signs out of this test account. Guest test data can't be opened again after this." yes="Sign out" danger onNo={() => setRestart(false)} onYes={async () => { setRestart(false); await k.signOut(); }} />
+    </Page>
+  );
+}
+
+/* ---------------- photo backup ---------------- */
+export function PhotoBackupScreen() {
+  const k = useKobbi();
+  const nav = useNav();
+  const s = k.settings;
+  const [g, setG] = useState<GStatus | null>(null);
+  const [gErr, setGErr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [off, setOff] = useState(false);
+  const load = async () => {
+    if (!sb) return;
+    try {
+      setG(await googleStatus());
+      setGErr(null);
+    } catch (e: any) {
+      setGErr(String(e?.message ?? e));
+    }
+  };
+  useEffect(() => {
+    load();
+  }, []);
+  const kinds = s.backupKinds ?? [];
+  const toggleKind = (kind: BackupKind, on: boolean) => k.setSettings({ backupKinds: on ? [...kinds.filter((x) => x !== kind), kind] : kinds.filter((x) => x !== kind) });
+  const connect = async () => {
+    setBusy('google');
+    try {
+      const r = await connectGoogle();
+      if (r === 'done') {
+        k.setSettings({ backupGoogle: true });
+        k.say('Google Photos connected · new photos go to the "Kobbi" album');
+        await load();
+      }
+    } catch (e: any) {
+      k.say(/Google Photos|Google keys|Couldn't reach/.test(String(e?.message)) ? e.message : socialError(e, 'google'));
+    } finally {
+      setBusy(null);
+    }
+  };
+  const all = allPhotos(k.family, k.events).filter((p) => kinds.includes(p.kind));
+  const runAll = async () => {
+    setBusy('all');
+    let ok = 0;
+    let fail = '';
+    for (let i = 0; i < all.length; i++) {
+      setProgress(`Copying ${i + 1} of ${all.length}…`);
+      const p = await backupPhoto(s, all[i].ref, all[i].kind, all[i].name);
+      if (p.length) fail = fail || p[0];
+      else ok++;
+    }
+    setProgress(null);
+    setBusy(null);
+    k.say(fail ? `Copied ${ok} of ${all.length}. ${fail}` : `Copied ${ok} photo${ok === 1 ? '' : 's'}`);
+    load();
+  };
+  const googleReady = !!g?.connected && !!g?.configured;
+  return (
+    <Page>
+      <Header title="Photo backup" onBack={nav.pop} />
+      <Card>
+        <T bold>Extra copies, just for you</T>
+        <T sub size={13}>Your family still shares photos privately in Kobbi. Backup adds a copy to your own photo library, in an album called “Kobbi”. Only your account's settings change.</T>
+      </Card>
+
+      <T bold>{Platform.OS === 'ios' ? 'Apple Photos (this iPhone)' : Platform.OS === 'android' ? 'This phone’s gallery' : 'Phone Photos'}</T>
+      {phoneBackupSupported ? (
+        <Toggle title={`Save copies to ${phoneName}`} sub={Platform.OS === 'ios' ? 'Syncs to iCloud Photos if it’s on for this iPhone.' : 'Google Photos on this phone can back the gallery up.'} value={s.backupPhone} onChange={(v) => k.setSettings({ backupPhone: v })} />
+      ) : (
+        <T sub size={13}>Available in the Kobbi phone app. On the web, use Google Photos below.</T>
+      )}
+
+      <T bold>Google Photos</T>
+      <Card>
+        {gErr ? <T sub size={13}>{gErr}</T> : g === null ? <T sub>Checking…</T> : !g.configured ? (
+          <T sub size={13}>Google Photos backup isn’t switched on for Kobbi yet. It starts working once Google Photos is set up for Kobbi.</T>
+        ) : g.connected ? (
+          <T sub size={13}>{`Connected${g.uploads ? ` · ${g.uploads} photo${g.uploads === 1 ? '' : 's'} copied` : ''}${g.last_upload ? ` · last ${fmtWhen(g.last_upload)}` : ''}${g.last_error ? `\n⚠️ ${g.last_error}` : ''}`}</T>
+        ) : (
+          <T sub size={13}>Not connected. Google will ask to let Kobbi add photos. Kobbi can only see the photos it adds — never the rest of your library.</T>
+        )}
+        {googleReady ? (
+          <>
+            <Toggle title="Copy new photos to Google Photos" value={s.backupGoogle} onChange={(v) => k.setSettings({ backupGoogle: v })} />
+            <Btn small kind="ghost" label="Disconnect Google Photos" onPress={() => setOff(true)} />
+          </>
+        ) : (
+          <Btn testID="connect-google" label={busy === 'google' ? 'Opening Google…' : g?.last_error ? 'Connect again' : 'Connect Google Photos'} disabled={!!busy || !sb || g?.configured === false} onPress={connect} />
+        )}
+      </Card>
+
+      <T bold>What to copy</T>
+      {(Object.keys(KIND_LABEL) as BackupKind[]).map((kind) => (
+        <Toggle key={kind} title={KIND_LABEL[kind]} sub={kind === 'monitor' ? 'When you tap “Save moment” while watching — not every live frame.' : undefined} value={kinds.includes(kind)} onChange={(v) => toggleKind(kind, v)} />
+      ))}
+
+      <Btn label={progress ?? (all.length ? `Back up existing photos (${all.length})` : 'No photos to back up yet')} kind="soft" disabled={!!busy || !all.length || (!(s.backupPhone && phoneBackupSupported) && !(s.backupGoogle && googleReady))} onPress={runAll} />
+      <T sub size={12}>Copies are yours to keep. Deleting a photo in Kobbi doesn’t delete the copy, and turning backup off stops new copies only.</T>
+      <Confirm visible={off} title="Disconnect Google Photos?" body="New photos stop copying. Photos already in your Google Photos stay there." yes="Disconnect" onNo={() => setOff(false)} onYes={async () => {
+        setOff(false);
+        try {
+          await googleDisconnect();
+          k.setSettings({ backupGoogle: false });
+          k.say('Google Photos disconnected');
+        } catch (e) {
+          k.fail(e);
+        }
+        load();
+      }} />
     </Page>
   );
 }

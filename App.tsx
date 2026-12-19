@@ -18,8 +18,9 @@ import { JournalScreen, MyRestScreen, RoutineScreen, SupportScreen } from './src
 import { DecorateScreen, ProgressScreen, QuestsScreen, ShopScreen } from './src/quests';
 import { ClinicsScreen, JourneyScreen, MeasureHistoryScreen, MeasureScreen, ReportScreen, TipsScreen, VisitScreen } from './src/journey';
 import { BlockedScreen, ChatScreen, GroupScreen, GuidelinesScreen, ModScreen, NewPostScreen, PantryScreen, PostScreen, ProductScreen, ReadingScreen, SavedScreen as SavedPostsScreen, VillageScreen } from './src/village';
+import { finishGoogleReturn } from './src/backup';
 import { ExportMemoriesScreen, GalleryScreen, MonthScreen, PortraitScreen } from './src/gallery';
-import { AppearanceScreen, AvatarScreen, DevicesScreen, FamilyScreen, FeaturesScreen, HelpScreen, DevScreen, InviteScreen, MeScreen, PrivacyScreen, ProfileScreen } from './src/me';
+import { AppearanceScreen, AvatarScreen, DevicesScreen, FamilyScreen, FeaturesScreen, HelpScreen, DevScreen, PhotoBackupScreen, InviteScreen, MeScreen, PrivacyScreen, ProfileScreen } from './src/me';
 
 const ROUTES: Record<string, React.ComponentType> = {
   setupComplete: SetupComplete, linkEmail: LinkEmail,
@@ -34,7 +35,7 @@ const ROUTES: Record<string, React.ComponentType> = {
   reading: ReadingScreen, guidelines: GuidelinesScreen, pantry: PantryScreen, product: ProductScreen, mod: ModScreen,
   gallery: GalleryScreen, month: MonthScreen, portrait: PortraitScreen, exportMemories: ExportMemoriesScreen,
   profile: ProfileScreen, avatar: AvatarScreen, family: FamilyScreen, invite: InviteScreen, devices: DevicesScreen, privacy: PrivacyScreen,
-  appearance: AppearanceScreen, features: FeaturesScreen, help: HelpScreen, dev: DevScreen,
+  appearance: AppearanceScreen, features: FeaturesScreen, help: HelpScreen, dev: DevScreen, photoBackup: PhotoBackupScreen,
 };
 /** Focused, full-screen tasks hide the tab bar. */
 const FULL = new Set(['bottle', 'nursing', 'pump', 'saved', 'monitorCamera', 'portrait', 'setupComplete', 'linkEmail', 'quick', 'measure', 'chat', 'newPost']);
@@ -60,12 +61,31 @@ function useHandoverAlerts() {
   }, [k.handovers]);
 }
 
+/** Web: finish connecting Google Photos after Google sends the page back. */
+function useGooglePhotosReturn() {
+  const k = useKobbi();
+  const done = useRef(false);
+  useEffect(() => {
+    if (done.current || !k.ready || !k.user) return;
+    done.current = true;
+    finishGoogleReturn()
+      .then((r) => {
+        if (r === true) {
+          k.setSettings({ backupGoogle: true });
+          k.say('Google Photos connected · new photos go to the "Kobbi" album');
+        } else if (r === false) k.say("Google didn't give photo access. Try Connect Google Photos again.");
+      })
+      .catch((e) => k.say(String(e?.message ?? e)));
+  }, [k.ready, k.user?.id]);
+}
+
 function Shell() {
   const k = useKobbi();
   const t = useTheme();
   const nav = useNav();
   useReminderScheduler();
   useHandoverAlerts();
+  useGooglePhotosReturn();
   useEffect(() => startActivityTracking(), []);
   useEffect(() => {
     if (!k.family) nav.reset();

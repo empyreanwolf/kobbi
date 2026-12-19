@@ -12,6 +12,7 @@ import { ClinicFinder } from './clinics';
 import { DAY, dayTotals, describe, memberName, onDay } from './records';
 import { contextualTips } from './wellbeing';
 import { savePhoto, PhotoImage, photoOf } from './photos';
+import { autoBackup } from './backup';
 import { reportHtml, ReportOpts } from './export';
 import { SUPPORT_RESOURCES } from './rest';
 import { localDay } from './personal';
@@ -244,6 +245,7 @@ function Milestones() {
           setBusy(true);
           const ph = photo ? await savePhoto(photo, k.family!.id).catch(() => null) : null;
           await k.addEvent({ type: 'milestone', subtype: title.trim(), started_at: when.toISOString(), note: note.trim() || null, data: { category: cat?.key ?? 'custom', photo: ph } });
+          autoBackup(k, ph, 'milestone', `${when.toISOString().slice(0, 10)}-${title.trim().replace(/[^\w -]/g, '')}.jpg`, photo ?? undefined);
           setBusy(false);
           setCat(null);
           setCustom(false);

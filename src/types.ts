@@ -107,7 +107,13 @@ export interface Settings {
   emergency: string;
   readAt: number; // notifications read up to (ms)
   dismissedTips: string[];
+  /** Backup copies of Kobbi photos: this phone's Photos app, and the person's own Google Photos. */
+  backupPhone: boolean;
+  backupGoogle: boolean;
+  backupKinds: BackupKind[];
 }
 
 export type ArtKey = 'dada' | 'mama' | 'grandma';
 export type ThemeKey = 'oat' | 'sage' | 'lavender' | 'sky' | 'amber';
+
+export type BackupKind = 'portrait' | 'milestone' | 'baby' | 'monitor';

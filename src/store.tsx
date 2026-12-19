@@ -131,6 +131,7 @@ export const defaultSettings: Settings = {
   theme: 'oat', night: 'auto', nightFrom: 21, nightTo: 6, contrast: false, reduceMotion: false, largeText: false,
   shortcuts: ['feed', 'diaper', 'pump'], wakeToFeed: true, remindersOn: true, stashOn: false, monitorOn: true, questsOn: true,
   pumpInMore: true, solidsOn: true, lockPrivate: false, emergency: '995', readAt: 0, dismissedTips: [],
+  backupPhone: false, backupGoogle: false, backupKinds: ['portrait', 'milestone', 'baby', 'monitor'],
 };
 
 async function fetchAllEvents(familyId: string) {
