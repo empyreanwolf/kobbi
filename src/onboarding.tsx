@@ -8,6 +8,7 @@ import { Btn, Card, Chip, DateTimeSheet, Field, Link, ListRow, MonthGrid, Row, S
 import { AVATAR_COLORS, LABELS } from './theme';
 import { ART } from './avatar';
 import { savePhoto } from './photos';
+import { DEV_MODE } from './config';
 
 const TERMS_URL = 'https://kobbi-five.vercel.app/terms.html';
 const PRIVACY_URL = 'https://kobbi-five.vercel.app/privacy.html';
@@ -54,6 +55,7 @@ export function Onboarding() {
   const k = useKobbi();
   const signedIn = !!k.user;
   const [step, setStep] = useState<Step>(signedIn ? 'family' : 'welcome');
+  const [devBusy, setDevBusy] = useState(false);
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [email, setEmail] = useState('');
   const [label, setLabel] = useState('');
@@ -70,6 +72,7 @@ export function Onboarding() {
 
   if (k.joinPending) return <Waiting />;
 
+
   if (step === 'welcome')
     return (
       <Page>
@@ -80,6 +83,14 @@ export function Onboarding() {
         <T sub>A shared space for your growing family.</T>
         <Btn testID="get-started" label="Get started" onPress={() => setStep('intro')} />
         <Btn label="Log in" kind="ghost" onPress={() => { setMode('login'); setStep('account'); }} />
+        {DEV_MODE ? (
+          <Card>
+            <T bold>🛠 Developer access</T>
+            <T sub size={13}>Skip login. Makes a test family with sample records and turns on every feature, including a practice Village.</T>
+            <Btn testID="dev-start" label={devBusy ? 'Setting up…' : 'Developer quick start'} kind="accent" disabled={devBusy} onPress={async () => { setDevBusy(true); await k.devStart(true); setDevBusy(false); }} />
+            <Link label="Start empty (no sample data)" onPress={async () => { setDevBusy(true); await k.devStart(false); setDevBusy(false); }} />
+          </Card>
+        ) : null}
       </Page>
     );
 

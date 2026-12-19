@@ -19,7 +19,7 @@ import { DecorateScreen, ProgressScreen, QuestsScreen, ShopScreen } from './src/
 import { ClinicsScreen, JourneyScreen, MeasureHistoryScreen, MeasureScreen, ReportScreen, TipsScreen, VisitScreen } from './src/journey';
 import { BlockedScreen, ChatScreen, GroupScreen, GuidelinesScreen, ModScreen, NewPostScreen, PantryScreen, PostScreen, ProductScreen, ReadingScreen, SavedScreen as SavedPostsScreen, VillageScreen } from './src/village';
 import { ExportMemoriesScreen, GalleryScreen, MonthScreen, PortraitScreen } from './src/gallery';
-import { AppearanceScreen, AvatarScreen, DevicesScreen, FamilyScreen, FeaturesScreen, HelpScreen, InviteScreen, MeScreen, PrivacyScreen, ProfileScreen } from './src/me';
+import { AppearanceScreen, AvatarScreen, DevicesScreen, FamilyScreen, FeaturesScreen, HelpScreen, DevScreen, InviteScreen, MeScreen, PrivacyScreen, ProfileScreen } from './src/me';
 
 const ROUTES: Record<string, React.ComponentType> = {
   setupComplete: SetupComplete, linkEmail: LinkEmail,
@@ -34,7 +34,7 @@ const ROUTES: Record<string, React.ComponentType> = {
   reading: ReadingScreen, guidelines: GuidelinesScreen, pantry: PantryScreen, product: ProductScreen, mod: ModScreen,
   gallery: GalleryScreen, month: MonthScreen, portrait: PortraitScreen, exportMemories: ExportMemoriesScreen,
   profile: ProfileScreen, avatar: AvatarScreen, family: FamilyScreen, invite: InviteScreen, devices: DevicesScreen, privacy: PrivacyScreen,
-  appearance: AppearanceScreen, features: FeaturesScreen, help: HelpScreen,
+  appearance: AppearanceScreen, features: FeaturesScreen, help: HelpScreen, dev: DevScreen,
 };
 /** Focused, full-screen tasks hide the tab bar. */
 const FULL = new Set(['bottle', 'nursing', 'pump', 'saved', 'monitorCamera', 'portrait', 'setupComplete', 'linkEmail', 'quick', 'measure', 'chat', 'newPost']);

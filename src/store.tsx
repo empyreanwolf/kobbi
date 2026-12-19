@@ -4,7 +4,9 @@ import { AppState, Platform } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { createClient, SupabaseClient } from '@supabase/supabase-js';
 import { Ev, Family, FamilyPrefs, Handover, Member, Settings } from './types';
-import { SUPABASE_URL as SB_URL, SUPABASE_KEY as SB_KEY } from './config';
+import { DEV_MODE, SUPABASE_URL as SB_URL, SUPABASE_KEY as SB_KEY } from './config';
+import { sampleBirth, sampleEvents } from './devtools';
+import { loadSandbox, setSandbox } from './villageMock';
 
 export const cloud = !!(SB_URL && SB_KEY);
 /** Where the link in sign-in emails opens (must be listed under Supabase → Auth → URL Configuration). */
@@ -18,6 +20,7 @@ const LOCAL_KEY = 'kobbi:local:v1';
 const SETTINGS_KEY = 'kobbi:settings:v2';
 const OUTBOX_KEY = 'kobbi:outbox:v1';
 const JOIN_KEY = 'kobbi:join:v1';
+const DEV_KEY = 'kobbi:dev:v1';
 
 /** RFC4122 v4 id, generated on the device so a log shows instantly and survives being offline. */
 export const uuid = () =>
@@ -64,12 +67,18 @@ interface State {
   toast: string | null;
   pending: number; // writes waiting to sync
   isMod: boolean;
+  isDev: boolean; // developer mode on this phone
 }
 
 export interface InviteOpts { label: string; invitee?: string; role: 'full' | 'view'; camera: boolean; hours: number }
 
 interface Api extends State {
   me: Member | undefined;
+  /** Guest developer: the Village shows the on-phone sandbox instead of the real community. */
+  devSandbox: boolean;
+  devStart(sample?: boolean): Promise<boolean>;
+  setDev(on: boolean): Promise<void>;
+  addSampleData(): Promise<boolean>;
   canLog: boolean;
   isAdmin: boolean;
   onDuty: Member | undefined;
@@ -135,7 +144,7 @@ const toUser = (u: any): AuthUser | null => (u ? { id: u.id, email: u.email ?? n
 const empty = { family: null, members: [], events: [], handovers: [], meId: null, joinPending: null } as const;
 
 export function KobbiProvider({ children }: { children: React.ReactNode }) {
-  const [s, setS] = useState<State>({ ready: false, user: null, ...empty, members: [], events: [], handovers: [], settings: defaultSettings, error: null, toast: null, pending: 0, isMod: false });
+  const [s, setS] = useState<State>({ ready: false, user: null, ...empty, members: [], events: [], handovers: [], settings: defaultSettings, error: null, toast: null, pending: 0, isMod: false, isDev: false });
   const ref = useRef(s);
   ref.current = s;
   const patch = useCallback((p: Partial<State> | ((st: State) => Partial<State>)) => setS((st) => ({ ...st, ...(typeof p === 'function' ? p(st) : p) })), []);
@@ -293,7 +302,8 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     (async () => {
-      const [raw, ob] = await Promise.all([AsyncStorage.getItem(SETTINGS_KEY), AsyncStorage.getItem(OUTBOX_KEY)]);
+      const [raw, ob, dev] = await Promise.all([AsyncStorage.getItem(SETTINGS_KEY), AsyncStorage.getItem(OUTBOX_KEY), AsyncStorage.getItem(DEV_KEY)]);
+      if (DEV_MODE && dev === '1') patch({ isDev: true });
       const settings = raw ? { ...defaultSettings, ...JSON.parse(raw) } : defaultSettings;
       outbox.current = ob ? JSON.parse(ob) : [];
       if (!sb) {
@@ -306,6 +316,13 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       patch({ ready: true });
     })();
   }, []);
+
+  // developer sandbox for the Village: guest dev accounts get a practice community on this phone
+  const devSandbox = DEV_MODE && s.isDev && !!s.user?.anon;
+  setSandbox(devSandbox);
+  useEffect(() => {
+    if (devSandbox && s.user) loadSandbox(s.user.id);
+  }, [devSandbox, s.user?.id]);
 
   // while waiting for approval, check every 15 s
   useEffect(() => {
@@ -440,6 +457,50 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     return {
       ...s,
       me,
+      devSandbox,
+      isMod: s.isMod || devSandbox,
+      async setDev(on) {
+        await AsyncStorage.setItem(DEV_KEY, on ? '1' : '0');
+        patch({ isDev: on });
+      },
+      async devStart(sample = true) {
+        return !!(await run(async () => {
+          if (!sb) throw new Error('Needs cloud sync');
+          await AsyncStorage.setItem(DEV_KEY, '1');
+          patch({ isDev: true });
+          let uid = ref.current.user?.id;
+          if (!uid) {
+            const r = await sb.auth.signInAnonymously();
+            if (r.error) throw r.error;
+            uid = r.data.user!.id;
+            patch({ user: toUser(r.data.user) });
+          }
+          const birth = sampleBirth();
+          const f = await sb.rpc('create_family2', { p_baby_name: 'Dev Baby', p_baby_birth: birth, p_sex: 'male', p_weight: 3.2, p_length: 50, p_name: 'Dev', p_label: 'Mama', p_color: '#E8A87C' });
+          if (f.error) throw f.error;
+          const fid = f.data as string;
+          if (sample) {
+            const m = await sb.from('members').select('id').eq('family_id', fid).eq('user_id', uid).single();
+            if (m.error) throw m.error;
+            const ins = await sb.from('events').insert(sampleEvents(fid, m.data.id, birth));
+            if (ins.error) throw ins.error;
+          }
+          patch((cur) => ({ settings: { ...cur.settings, stashOn: true, monitorOn: true, questsOn: true, solidsOn: true } }));
+          await loadFamily(fid, uid);
+          return true;
+        }));
+      },
+      async addSampleData() {
+        const st = ref.current;
+        if (!sb || !st.family || !st.meId) return false;
+        return !!(await run(async () => {
+          const ins = await sb!.from('events').insert(sampleEvents(st.family!.id, st.meId!, st.family!.baby_birth));
+          if (ins.error) throw ins.error;
+          patch((cur) => ({ settings: { ...cur.settings, stashOn: true } }));
+          await refresh();
+          return true;
+        }));
+      },
       canLog: !!me && me.role !== 'view' && me.status !== 'pending',
       isAdmin: me?.role === 'owner',
       onDuty: s.members.find((m) => m.on_duty && m.status !== 'pending'),
