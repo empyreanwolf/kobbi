@@ -40,7 +40,7 @@ function seed(): Db {
     post('sp-1', P.river, 'River (sample)', 'How do you split the 3 am feed?', 'We take turns but always argue about whose turn it is 😅 What works for you?', 'Night shifts', null, 90),
     post('sp-2', P.willow, 'Willow (sample)', 'Pumping at work — tips?', 'Going back next month. How do you store milk at the office?', 'Feeding', null, 300),
     post('sp-3', P.sky, 'Sky (sample)', 'Four-month sleep regression is real', 'Baby suddenly wakes every 2 hours. Did it pass for you?', 'Sleep', null, 1500),
-    post('sp-4', P.juniper, 'Juniper (sample)', 'BUY CHEAP BABY STUFF HERE', 'Visit my shop link for deals!!!', 'Other', null, 40),
+    post('sp-4', P.juniper, 'Juniper (sample)', 'Pre-loved baby clothes for sale', 'Sample reported post for testing moderation — message me for my shop link.', 'Other', null, 2900),
     post('sp-5', P.willow, 'Willow (sample)', null, '☕ Anyone else up? Third feed tonight.', null, G('night-owl'), 20),
     post('sp-6', P.sky, 'Sky (sample)', 'Feeling flat this week', 'Is it normal to feel this tired and low at 6 weeks?', null, G('mums-circle'), 600, { sensitive: true }),
   ];
@@ -82,10 +82,12 @@ let markReady: () => void = () => {};
 const ready = new Promise<void>((r) => (markReady = r));
 const save = () => db && AsyncStorage.setItem(KEY, JSON.stringify(db));
 export async function loadSandbox(userId: string) {
+  if (db && db.owner?.[0]?.id === userId) return markReady();
   me = userId;
-  if (db) return markReady();
   const raw = await AsyncStorage.getItem(KEY);
-  db = raw ? JSON.parse(raw) : seed();
+  const saved = raw ? (JSON.parse(raw) as Db) : null;
+  // a new developer account on this phone starts with a fresh sample community
+  db = saved && saved.owner?.[0]?.id === userId ? saved : { ...seed(), owner: [{ id: userId }] };
   for (const c of db!.chats) {
     if (c.a === '__ME__') c.a = me;
     if (c.b === '__ME__') c.b = me;
@@ -94,7 +96,7 @@ export async function loadSandbox(userId: string) {
   markReady();
 }
 export async function resetSandbox() {
-  db = seed();
+  db = { ...seed(), owner: [{ id: me }] };
   for (const c of db.chats) if (c.b === '__ME__') c.b = me;
   await save();
 }

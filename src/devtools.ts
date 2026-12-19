@@ -63,8 +63,8 @@ export function sampleEvents(familyId: string, memberId: string, birth: string):
   return out;
 }
 
-/** A birth date about ten weeks ago (age shows months and days; tips for young babies apply). */
+/** A birth date about ten weeks ago (3 days into a baby-week, so weekly progress shows) (age shows months and days; tips for young babies apply). */
 export const sampleBirth = () => {
-  const d = new Date(Date.now() - 70 * 24 * H);
+  const d = new Date(Date.now() - 73 * 24 * H);
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 };

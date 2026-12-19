@@ -733,6 +733,12 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         return !!(await run(async () => {
           const r = await sb!.rpc('respond_handover', { p_id: id, p_accept: accept });
           if (r.error) throw r.error;
+          // show the result straight away; the refresh below confirms it
+          const me = ref.current.meId;
+          patch((cur) => ({
+            handovers: cur.handovers.filter((h) => h.id !== id),
+            members: accept ? cur.members.map((m) => ({ ...m, on_duty: m.id === me })) : cur.members,
+          }));
           await refresh();
           return true;
         }));

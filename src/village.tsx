@@ -97,10 +97,12 @@ function VillageGate({ children }: { children: React.ReactNode }) {
       {k.devSandbox ? (
         <Card>
           <T sub size={13}>🛠 Practice Village — sample community on this phone only. Posts aren't shared. You're a moderator here.</T>
+          {k.devServer ? <Link label="Switch to the real Village" onPress={() => k.setPractice(false)} /> : null}
         </Card>
       ) : k.devServer && k.user?.anon ? (
         <Card>
           <T sub size={13}>🛠 Developer account — this is the real Village, shared with other testers. You're a moderator.</T>
+          <Link label="Show the sample community instead" onPress={() => k.setPractice(true)} />
         </Card>
       ) : null}
       {children}
