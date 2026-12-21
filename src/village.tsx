@@ -52,12 +52,14 @@ function useGroups() {
 }
 
 async function fetchPosts(groupId: string | null, q = '', topic: string | null = null) {
-  if (!sb) return [] as Post[];
-  let r = vdb().from('posts').select('*').order('created_at', { ascending: false }).limit(60);
+  const db = vdb();
+  if (!db) throw new Error('The Village needs cloud sync.');
+  let r = db.from('posts').select('*').order('created_at', { ascending: false }).limit(60);
   r = groupId ? r.eq('group_id', groupId) : r.is('group_id', null);
   if (topic) r = r.eq('topic', topic);
   if (q.trim()) r = r.or(`title.ilike.%${q.trim().replace(/[%,()]/g, '')}%,body.ilike.%${q.trim().replace(/[%,()]/g, '')}%`);
-  const { data } = await r;
+  const { data, error } = await r;
+  if (error) throw error;
   return (data ?? []) as Post[];
 }
 
@@ -135,12 +137,26 @@ function Forum() {
   const [posts, setPosts] = useState<Post[] | null>(null);
   const { groups } = useGroups();
   const top = useIsTop();
-  const load = async () => setPosts(await fetchPosts(null, q, topic));
+  const [failed, setFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     if (!top) return;
-    const t = setTimeout(load, q ? 350 : 0);
-    return () => clearTimeout(t);
-  }, [q, topic, top]);
+    let active = true;
+    setFailed(false);
+    setPosts(null);
+    const timer = setTimeout(async () => {
+      try {
+        const results = await fetchPosts(null, q, topic);
+        if (active) setPosts(results);
+      } catch {
+        if (active) setFailed(true);
+      }
+    }, q ? 350 : 0);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+    };
+  }, [q, topic, top, refresh, k.devSandbox, k.user?.id]);
   const owl = groups.find((g) => g.slug === 'night-owl');
   return (
     <>
@@ -152,8 +168,11 @@ function Forum() {
         <Chip small label="All" on={!topic} onPress={() => setTopic(null)} />
         {TOPICS.map((x) => <Chip small key={x} label={x} on={topic === x} onPress={() => setTopic(topic === x ? null : x)} />)}
       </View>
-      <T bold>General community</T>
-      {posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text={q ? 'No posts match. Start the conversation!' : 'No posts yet — ask the first question.'} />}
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T bold>General forum</T>
+        <Link label={failed ? 'Try again' : 'Refresh'} onPress={() => setRefresh((n) => n + 1)} />
+      </Row>
+      {failed ? <Empty text="Couldn’t load discussions. Check your connection and try again." /> : posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text={q ? 'No posts match. Start the conversation!' : 'No posts yet — ask the first question.'} />}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
         <Tile icon="🦉" label="Night Owl" sub="Parents awake now" onPress={() => nav.push('group', owl ? { id: owl.id } : { slug: 'night-owl' })} />
         <Tile icon="🧺" label="Parent Pantry" onPress={() => nav.push('pantry')} />
@@ -441,7 +460,12 @@ export function GroupScreen() {
     const m = await vdb().from('group_members').select('status').eq('group_id', gid).eq('user_id', k.user!.id).maybeSingle();
     setG(a.data as Group);
     setStatus(m.data?.status ?? null);
-    setPosts(await fetchPosts(gid));
+    try {
+      setPosts(await fetchPosts(gid));
+    } catch (error) {
+      setPosts(null);
+      k.fail(error);
+    }
   };
   const top = useIsTop();
   useEffect(() => {
@@ -495,7 +519,7 @@ export function GroupScreen() {
         ) : (
           <>
             <Btn label="New post in this group" onPress={() => nav.push('newPost', { groupId: g.id })} />
-            {posts?.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="No posts yet." />}
+            {posts === null ? null : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="No posts yet." />}
           </>
         )}
       </VillageGate>
