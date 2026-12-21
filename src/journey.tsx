@@ -93,7 +93,7 @@ function Growth() {
         {k.canLog ? <Btn testID="add-measure" label="Add measurement" style={{ flex: 1 }} onPress={() => nav.push('measure', { metric: m })} /> : null}
         <Btn label="History" kind="soft" style={{ flex: 1 }} onPress={() => nav.push('measureHistory', { metric: m })} />
       </Row>
-      <ListRow icon="🏥" title="Care & Clinics Nearby" sub="Map, calls and directions" onPress={() => nav.push('clinics')} />
+      <ListRow icon="🏥" title="Care & Clinics Nearby" sub="Search GPs by area or postal code · Emergency map" onPress={() => nav.push('clinics')} />
       <Row>
         <Btn label="Care tips" kind="ghost" style={{ flex: 1 }} onPress={() => nav.push('tips')} />
         <Btn label="Doctor report" kind="ghost" style={{ flex: 1 }} onPress={() => nav.push('visit')} />
