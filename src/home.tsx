@@ -247,6 +247,8 @@ export function HomeScreen() {
         </Pressable>
       </Row>
 
+      <ListRow testID="home-forum" icon="💬" title="Parent Village forum" sub="Ask a question or join a discussion" onPress={() => nav.setTab('village')} />
+
       {tips.slice(0, 1).map((tip) => (
         <Card key={tip.key}>
           <T bold>{tip.icon} {tip.title}</T>

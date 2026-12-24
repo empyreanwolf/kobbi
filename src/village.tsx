@@ -59,9 +59,10 @@ function useGroups() {
 }
 
 async function fetchPosts(groupId: string | null, q = '', topic: string | null = null, sort: Sort = 'new') {
-  if (!sb) return [] as Post[];
+  const db = vdb();
+  if (!db) throw new Error('The Village needs cloud sync.');
   const build = (bySort: boolean) => {
-    let r = vdb().from('posts').select('*');
+    let r = db.from('posts').select('*');
     if (bySort && sort === 'top') r = r.order('helpful', { ascending: false });
     r = r.order('created_at', { ascending: false }).limit(60);
     r = groupId ? r.eq('group_id', groupId) : r.is('group_id', null);
@@ -72,7 +73,8 @@ async function fetchPosts(groupId: string | null, q = '', topic: string | null =
     return r;
   };
   let { data, error } = await build(true);
-  if (error && sort === 'top') ({ data } = await build(false)); // before the Helpful column exists
+  if (error && sort === 'top') ({ data, error } = await build(false)); // before the Helpful column exists
+  if (error) throw error;
   return (data ?? []) as Post[];
 }
 
@@ -166,23 +168,39 @@ function Forum() {
   const [recent, setRecent] = useState<Post[]>([]);
   const { groups } = useGroups();
   const top = useIsTop();
-  const load = async () => {
-    const [list, latest] = await Promise.all([fetchPosts(null, q, topic, sort), !q && !topic ? fetchPosts(null) : Promise.resolve(null)]);
-    setPosts(list);
-    if (latest) setRecent(latest);
-  };
+  const [failed, setFailed] = useState(false);
+  const [refresh, setRefresh] = useState(0);
   useEffect(() => {
     if (!top) return;
-    const t = setTimeout(load, q ? 350 : 0);
-    return () => clearTimeout(t);
-  }, [q, topic, sort, top]);
-  // live: new posts appear without pulling to refresh
-  useEffect(() => {
-    const ch = vdb().channel('forum-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, () => load()).subscribe();
+    let active = true;
+    let request = 0;
+    setFailed(false);
+    setPosts(null);
+    async function load() {
+      const current = ++request;
+      try {
+        const feed = fetchPosts(null, q, topic, sort);
+        const latest = !q && !topic && sort !== 'new' ? fetchPosts(null) : feed;
+        const [list, overview] = await Promise.all([feed, latest]);
+        if (!active || current !== request) return;
+        setPosts(list);
+        if (!q && !topic) setRecent(overview);
+        setFailed(false);
+      } catch {
+        if (active && current === request) setFailed(true);
+      }
+    }
+    const timer = setTimeout(load, q ? 350 : 0);
+    const db = vdb();
+    const channel = db?.channel('forum-' + Math.random().toString(36).slice(2))
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, load)
+      .subscribe();
     return () => {
-      vdb().removeChannel(ch);
+      active = false;
+      clearTimeout(timer);
+      if (channel) db.removeChannel(channel);
     };
-  }, [q, topic, sort]);
+  }, [q, topic, sort, top, refresh, k.devSandbox, k.user?.id]);
   const owl = groups.find((g) => g.slug === 'night-owl');
   const write = () => (canPost(k) ? nav.push('newPost', topic ? { topic } : undefined) : nav.push('linkEmail'));
   return (
@@ -195,7 +213,7 @@ function Forum() {
         <Chip small label="All" on={!topic} onPress={() => setTopic(null)} />
         {TOPICS.map((x) => <Chip small key={x} label={x} on={topic === x} onPress={() => setTopic(topic === x ? null : x)} />)}
       </View>
-      {!q && !topic ? (
+      {!q && !topic && posts && !failed ? (
         <>
           <T bold>Topics</T>
           {TOPICS.map((x) => {
@@ -206,10 +224,11 @@ function Forum() {
       ) : null}
       <Row style={{ justifyContent: 'space-between' }}>
         <T bold>{q ? 'Search results' : topic ?? 'General community'}</T>
+        <Link label={failed ? 'Try again' : 'Refresh'} onPress={() => setRefresh((n) => n + 1)} />
         {topic ? <Link label="All topics" onPress={() => setTopic(null)} /> : null}
       </Row>
       <Seg options={[['new', 'Latest'], ['top', 'Most helpful'], ['open', 'Unanswered']]} value={sort} onChange={setSort} />
-      {posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text={q ? 'No posts match. Start the conversation!' : sort === 'open' ? 'Every question has an answer. 🎉' : 'No posts yet — ask the first question.'} />}
+      {failed ? <Empty text="Couldn’t load discussions. Check your connection and try again." /> : posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text={q ? 'No posts match. Start the conversation!' : sort === 'open' ? 'Every question has an answer. 🎉' : 'No posts yet — ask the first question.'} />}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
         <Tile icon="🦉" label="Night Owl" sub="Live chat · parents awake now" onPress={() => (canPost(k) ? nav.push('group', owl ? { id: owl.id } : { slug: 'night-owl' }) : nav.push('linkEmail'))} />
         <Tile icon="🧺" label="Parent Pantry" onPress={() => nav.push('pantry')} />
@@ -718,7 +737,14 @@ export function GroupScreen() {
     }
     setG(grp);
     setStatus(st);
-    if (grp.slug !== 'night-owl') setPosts(await fetchPosts(grp.id));
+    if (grp.slug !== 'night-owl') {
+      try {
+        setPosts(await fetchPosts(grp.id));
+      } catch (error) {
+        setPosts(null);
+        k.fail(error);
+      }
+    }
   };
   const top = useIsTop();
   useEffect(() => {
@@ -755,7 +781,7 @@ export function GroupScreen() {
             {view === 'chat' ? <LiveRoom g={g} /> : (
               <>
                 <Btn label="New post in this group" onPress={() => nav.push('newPost', { groupId: g.id })} />
-                {posts?.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="No posts yet." />}
+                {posts === null ? null : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="No posts yet." />}
               </>
             )}
           </>
@@ -912,8 +938,20 @@ export function ReadingScreen() {
   }, []);
   useEffect(() => {
     if (!q.trim()) return setFound(null);
-    const t = setTimeout(async () => setFound(await fetchPosts(null, q)), 350);
-    return () => clearTimeout(t);
+    let active = true;
+    setFound(null);
+    const t = setTimeout(async () => {
+      try {
+        const results = await fetchPosts(null, q);
+        if (active) setFound(results);
+      } catch (error) {
+        if (active) k.fail(error);
+      }
+    }, 350);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
   }, [q]);
   const inCat = (p: Post) => cat === 'All' || p.topic === cat;
   return (
