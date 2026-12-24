@@ -44,8 +44,7 @@ export interface Prediction {
 const last = (evs: Ev[], type: Ev['type']) => evs.find((e) => e.type === type); // evs sorted desc
 
 export function activeSleep(evs: Ev[]) {
-  const s = last(evs, 'sleep');
-  return s && !s.ended_at ? s : undefined;
+  return evs.find((event) => event.type === 'sleep' && !event.ended_at);
 }
 
 export function predict(evs: Ev[], birth: string, babyName: string, wakeToFeed: boolean, now = Date.now()): Prediction[] {

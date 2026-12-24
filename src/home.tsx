@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Line, Rect } from 'react-native-svg';
@@ -29,7 +29,28 @@ function greeting(label: string, night: boolean, sleeping: boolean, baby: string
 }
 
 /* ---------------- nursery scene ---------------- */
-function Nursery({ me, sleeping, onCot, reduce, tired, party }: { me?: Member; sleeping: boolean; onCot: () => void; reduce: boolean; tired?: boolean; party?: boolean }) {
+// Use the same event as the manual sleep sheets. Ignore a second tap while
+// the optimistic change is being written, including taps on the new avatar.
+async function logNurseryTap(k: ReturnType<typeof useKobbi>, target: 'cot' | 'baby', pending: { current: boolean }, now = new Date()) {
+  if (!k.canLog || pending.current) return;
+  const running = activeSleep(k.events);
+  if (target === 'cot' && running) return;
+  if (target === 'baby' && (!running || !(now.getTime() > Date.parse(running.started_at)))) return;
+  pending.current = true;
+  try {
+    if (running) {
+      await k.updateEvent(running.id, { ended_at: now.toISOString() });
+    } else {
+      const hour = now.getHours();
+      const kind = hour >= 19 || hour < 6 ? 'night' : 'nap';
+      await k.addEvent({ type: 'sleep', started_at: now.toISOString(), data: { kind } });
+    }
+  } finally {
+    pending.current = false;
+  }
+}
+
+function Nursery({ me, sleeping, reduce, tired, party }: { me?: Member; sleeping: boolean; reduce: boolean; tired?: boolean; party?: boolean }) {
   const k = useKobbi();
   const t = useTheme();
   const night = t.dark;
@@ -38,6 +59,7 @@ function Nursery({ me, sleeping, onCot, reduce, tired, party }: { me?: Member; s
   const wall = night ? '#1C1007' : '#FBF4EA';
   const floor = night ? '#2A1808' : '#EAD7BE';
   const babyH = 54;
+  const pending = useRef(false);
   return (
     <View style={{ borderRadius: 24, overflow: 'hidden', backgroundColor: wall, borderWidth: 1, borderColor: t.border, height: 270 }}>
       {/* window */}
@@ -64,8 +86,14 @@ function Nursery({ me, sleeping, onCot, reduce, tired, party }: { me?: Member; s
           <Image source={ART.baby.src} accessibilityLabel={`${k.family?.baby_name} in ${me?.label}'s arms`} style={{ position: 'absolute', left: 24, top: 70, width: babyH * ART.baby.ratio * 1.25, height: babyH * 1.25, opacity: night ? 0.72 : 1 }} resizeMode="contain" />
         ) : null}
       </View>
-      {/* cot: visual cue and shortcut */}
-      <Pressable testID="cot" accessibilityRole="button" accessibilityLabel={sleeping ? 'Cot, baby sleeping. Tap to wake up' : 'Cot. Tap to start sleep'} onPress={onCot} style={{ position: 'absolute', right: 18, bottom: 16, width: 128, height: 104 }}>
+      {/* Keep the two hit areas separate. Cot rails never trigger a wake. */}
+      <View style={{ position: 'absolute', right: 18, bottom: 16, width: 128, height: 104 }}>
+        {k.canLog && (
+          <Text pointerEvents="none" style={{ position: 'absolute', top: -62, alignSelf: 'center', fontSize: 12,
+            color: t.text, backgroundColor: t.card, fontWeight: '600', borderRadius: 12, paddingHorizontal: 8, paddingVertical: 5 }}>
+            {sleeping ? 'Tap baby to wake' : 'Tap cot to sleep'}
+          </Text>
+        )}
         {decor.has('mobile') ? <Text style={{ position: 'absolute', left: 50, top: -26, fontSize: 22 }}>🎐</Text> : null}
         {sleeping ? (
           <>
@@ -81,7 +109,16 @@ function Nursery({ me, sleeping, onCot, reduce, tired, party }: { me?: Member; s
           <Rect x={2} y={18} width={8} height={84} rx={4} fill={night ? '#7A4A1C' : '#B88E62'} />
           <Rect x={118} y={18} width={8} height={84} rx={4} fill={night ? '#7A4A1C' : '#B88E62'} />
         </Svg>
-      </Pressable>
+        {k.canLog && (sleeping ? (
+          <Pressable testID="wake-baby" accessibilityRole="button" accessibilityLabel="Sleeping baby. Record wake up now"
+            onPress={() => logNurseryTap(k, 'baby', pending)}
+            style={{ position: 'absolute', left: 22, top: 0, width: 68, height: 64 }} />
+        ) : (
+          <Pressable testID="cot" accessibilityRole="button" accessibilityLabel="Empty cot. Start sleep now"
+            onPress={() => logNurseryTap(k, 'cot', pending)}
+            style={{ position: 'absolute', left: 0, top: 0, width: 128, height: 104 }} />
+        ))}
+      </View>
     </View>
   );
 }
@@ -192,7 +229,7 @@ export function HomeScreen() {
       <View style={{ alignSelf: 'flex-start', backgroundColor: t.card, borderColor: t.border, borderWidth: 1, borderRadius: 18, borderBottomLeftRadius: 4, paddingHorizontal: 14, paddingVertical: 10, maxWidth: '92%' }}>
         <T>{greeting(me?.label ?? 'there', night, !!sleeping, family.baby_name)}</T>
       </View>
-      <Nursery me={me} sleeping={!!sleeping} reduce={settings.reduceMotion} tired={restH !== null && restH < 5} party={birthday} onCot={() => k.canLog && setSheet(sleeping ? 'wake' : 'sleep')} />
+      <Nursery me={me} sleeping={!!sleeping} reduce={settings.reduceMotion} tired={restH !== null && restH < 5} party={birthday} />
       {birthday ? (
         <Card style={{ borderColor: t.accent, borderWidth: 2 }}>
           <T bold size={17}>🎂 {family.baby_name} is {months === 12 ? 'one year old' : `${months} month${months > 1 ? 's' : ''} old`} today!</T>
