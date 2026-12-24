@@ -66,6 +66,10 @@ export function GalleryScreen() {
   return (
     <Page>
       <Header title="LittleCam Gallery" onBack={nav.pop} />
+      {Platform.OS === 'web' && (
+        <ListRow icon="🎂" title="My first year" sub="12 monthly stickers or magazine covers · Save a poster or a single month"
+          onPress={() => window.open('/first-year.html', '_blank', 'noopener,noreferrer')} />
+      )}
       <GalleryPanel />
     </Page>
   );
