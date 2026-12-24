@@ -1,3 +1,5 @@
+import { GUIDES } from './guides';
+import { useSavedGuides } from './resources';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -904,27 +906,6 @@ export function SavedScreen() {
 }
 
 /* ---------------- reading room ---------------- */
-const GUIDES = [
-  { cat: 'Feeding', title: 'Breast milk storage and preparation', src: 'US CDC', url: 'https://www.cdc.gov/breastfeeding/breast-milk-preparation-and-storage/handling-breastmilk.html' },
-  { cat: 'Sleep', title: 'Safe sleep for babies', src: 'NIH Safe to Sleep', url: 'https://safetosleep.nichd.nih.gov/' },
-  { cat: 'New parents', title: 'Postnatal depression and mental wellness', src: 'KK Women’s and Children’s Hospital', url: 'https://www.kkh.com.sg/symptoms-treatments/postnatal-depression-mental-wellness' },
-  { cat: 'New parents', title: 'Talk to someone any time — national mindline 1771', src: 'Ministry of Health, Singapore', url: 'https://www.mindline.sg' },
-];
-const SAVED_GUIDES = 'kobbi:saved-guides:v1';
-function useSavedGuides() {
-  const [saved, setSaved] = useState<string[]>([]);
-  useEffect(() => {
-    AsyncStorage.getItem(SAVED_GUIDES).then((x) => setSaved(x ? JSON.parse(x) : []));
-  }, []);
-  const toggle = (title: string) =>
-    setSaved((cur) => {
-      const next = cur.includes(title) ? cur.filter((x) => x !== title) : [...cur, title];
-      AsyncStorage.setItem(SAVED_GUIDES, JSON.stringify(next));
-      return next;
-    });
-  return { saved, toggle };
-}
-
 export function ReadingScreen() {
   const k = useKobbi();
   const nav = useNav();
@@ -957,6 +938,7 @@ export function ReadingScreen() {
   return (
     <Page>
       <Header title="Reading room" onBack={nav.pop} />
+      <ListRow icon="📚" title="Parent resources" sub="Browse all guides for mums, dads and partners" onPress={() => nav.push('resources')} />
       <Field testID="reading-search" placeholder="Search posts" value={q} onChangeText={setQ} />
       {found ? (
         <>
@@ -968,8 +950,8 @@ export function ReadingScreen() {
       <T bold>From the community</T>
       {top.filter(inCat).map((p) => <ListRow key={p.id} title={p.title || p.body.slice(0, 50)} sub={`Discussion · ${p.replies} repl${p.replies === 1 ? 'y' : 'ies'}${p.helpful ? ` · ▲ ${p.helpful}` : ''}`} onPress={() => nav.push('post', { id: p.id })} />)}
       {!top.filter(inCat).length ? <Empty text="Popular discussions appear here." /> : null}
-      <T bold>From the editorial team</T>
-      {GUIDES.filter((g) => cat === 'All' || g.cat === cat).map((g) => (
+      <T bold>Selected parent guides</T>
+      {GUIDES.filter((g) => cat === 'All' || (cat === 'New parents' ? g.cat === 'First days' : cat === 'Sleep' ? g.cat === 'Sleep & crying' : g.cat === 'Feeding')).slice(0, 4).map((g) => (
         <ListRow key={g.title} title={g.title} sub={`Guide · ${g.src}`} onPress={() => Linking.openURL(g.url)} right={
           <Pressable hitSlop={10} onPress={() => toggle(g.title)}><Text style={{ fontSize: 18 }}>{saved.includes(g.title) ? '🔖' : '📑'}</Text></Pressable>
         } />
