@@ -9,8 +9,9 @@ import { clinics } from './paedsEngage';
 /* In-app "Care & Clinics" finder using free OpenStreetMap data (no API key).
  * Opening hours in OSM are community-entered: we show "Open 24/7" when tagged so, otherwise the posted hours. */
 
-type Kind = 'peds' | 'h24' | 'er';
+type Kind = 'gp' | 'peds' | 'h24' | 'er';
 const KINDS: { k: Kind; label: string }[] = [
+  { k: 'gp', label: '🩺 GP clinics' },
   { k: 'peds', label: '👩‍⚕️ Pediatricians' },
   { k: 'h24', label: '🕐 24-hour clinics' },
   { k: 'er', label: "🚑 Children's / A&E" },
@@ -64,8 +65,20 @@ function toPlaces(elements: any[], lat: number, lon: number): Place[] {
   return out;
 }
 
+const ALL_DAY = /24\s*(hours|hrs)|12:00am – 12:00am/i;
+/** Singapore GPs from the built-in directory, closest first. Works without the map service. */
+function nearestGPs(lat: number, lon: number, allDay = false): Place[] {
+  return clinics
+    .filter((c) => !allDay || ALL_DAY.test(c.hours))
+    .map((c) => ({ id: `gp-${c.name}-${c.address}`, name: c.name, lat: c.lat, lon: c.lon, km: distKm(lat, lon, c.lat, c.lon), phone: `+65${c.phone}`, hours: `${c.hours} (2024 list, call first)`, open24: false, kids: false, note: c.address }))
+    .sort((a, b) => a.km - b.km)
+    .slice(0, 12);
+}
+
 /** Returns verified local places plus live OpenStreetMap results (live part may fail when map servers are busy). */
 export async function findPlaces(kind: Kind, lat: number, lon: number): Promise<{ places: Place[]; liveError?: string }> {
+  if (kind === 'gp') return inSG(lat, lon) ? { places: nearestGPs(lat, lon) } : { places: [], liveError: 'The GP list covers Singapore only. Try the other types, or use Maps search.' };
+  const listed = kind === 'h24' && inSG(lat, lon) ? nearestGPs(lat, lon, true) : [];
   const verified: Place[] = inSG(lat, lon)
     ? SG_VERIFIED.filter((p) => p.kinds.includes(kind)).map(({ kinds, ...p }) => ({ ...p, verified: true, km: distKm(lat, lon, p.lat, p.lon) }))
     : [];
@@ -83,10 +96,10 @@ export async function findPlaces(kind: Kind, lat: number, lon: number): Promise<
       live = toPlaces((await res.json()).elements ?? [], lat, lon);
     }
   } catch {
-    liveError = 'Live map search is busy right now — showing verified places only. Try again soon, or tap Find a GP for clinics by area.';
+    liveError = 'Live map search is busy right now — showing checked places only. Tap GP clinics for the closest GPs, or try again soon.';
   }
   const names = new Set(verified.map((v) => v.name.toLowerCase()));
-  const merged = [...verified, ...live.filter((p) => !names.has(p.name.toLowerCase()) && !verified.some((v) => distKm(v.lat, v.lon, p.lat, p.lon) < 0.15))];
+  const merged = [...verified, ...listed, ...live.filter((p) => !listed.some((v) => distKm(v.lat, v.lon, p.lat, p.lon) < 0.05) && !names.has(p.name.toLowerCase()) && !verified.some((v) => distKm(v.lat, v.lon, p.lat, p.lon) < 0.15))];
   merged.sort((x, y) => (x.verified !== y.verified && kind === 'er' ? (x.verified ? -1 : 1) : (kind === 'er' && x.kids !== y.kids ? (x.kids ? -1 : 1) : x.km - y.km)));
   return { places: merged.slice(0, 12), liveError: live.length ? undefined : liveError };
 }
@@ -194,9 +207,9 @@ function Nearby() {
         </View>
       ))}
       {kind && (
-        <Btn kind="ghost" label="Search Google Maps instead" onPress={() => Linking.openURL(`https://www.google.com/maps/search/${encodeURIComponent((kind === 'peds' ? 'pediatrician' : kind === 'h24' ? '24 hour clinic' : "children's emergency") + ' open now')}${me ? `/@${me.lat},${me.lon},14z` : ''}`)} />
+        <Btn kind="ghost" label="Search Google Maps instead" onPress={() => Linking.openURL(`https://www.google.com/maps/search/${encodeURIComponent((kind === 'gp' ? 'GP clinic' : kind === 'peds' ? 'pediatrician' : kind === 'h24' ? '24 hour clinic' : "children's emergency") + ' open now')}${me ? `/@${me.lat},${me.lon},14z` : ''}`)} />
       )}
-      <T sub size={10}>✅ = checked against the hospital's website. Other results: map data © OpenStreetMap contributors; hours may be out of date — call ahead.</T>
+      <T sub size={10}>✅ = checked against the hospital's website. Other results: map data © OpenStreetMap contributors; GP positions contain information from OneMap; hours may be out of date — call ahead.</T>
     </>
   );
 }
@@ -206,7 +219,7 @@ function filterClinics(query: string, area: string, allDay: boolean) {
   const words = query.toLowerCase().trim().split(/\s+/);
   return clinics.filter((clinic) => {
     if (area && !clinic.area.split(' / ').includes(area)) return false;
-    if (allDay && !/24\s*(hours|hrs)|12:00am – 12:00am/i.test(clinic.hours)) return false;
+    if (allDay && !ALL_DAY.test(clinic.hours)) return false;
     const label = [clinic.name, clinic.area, clinic.address, clinic.phone].join(' ').toLowerCase();
     return words.every((word) => label.includes(word));
   });
