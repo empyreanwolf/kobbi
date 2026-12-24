@@ -6,6 +6,7 @@ import { cloud, useKobbi } from './store';
 import { useNav, Page } from './nav';
 import { Btn, Card, Chip, DateTimeSheet, Field, Link, ListRow, MonthGrid, Row, Seg, Sheet, T, fmtDate, useTheme } from './ui';
 import { AVATAR_COLORS, LABELS } from './theme';
+import { Action, Entry, styles as entry } from './entry';
 import { ART } from './avatar';
 import { savePhoto } from './photos';
 import { DEV_MODE } from './config';
@@ -52,7 +53,7 @@ export function linkJoinCode() {
 }
 
 /** Continue with Apple / Google. link=true adds it to the current guest account. */
-function SocialButtons({ link, onDone }: { link?: boolean; onDone?: () => void }) {
+function SocialButtons({ link, onDone, blocked }: { blocked?: boolean; link?: boolean; onDone?: () => void }) {
   const k = useKobbi();
   const [busy, setBusy] = useState<Provider | null>(null);
   const [native, setNative] = useState(false);
@@ -74,6 +75,22 @@ function SocialButtons({ link, onDone }: { link?: boolean; onDone?: () => void }
     }
   };
   if (!cloud) return null;
+  if (!link) return (
+    <>
+      <View style={{ flex: 1 }} pointerEvents={blocked || busy ? 'none' : 'auto'}>
+        {native && !blocked ? (
+          <AppleAuthentication.AppleAuthenticationButton
+            buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
+            buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
+            cornerRadius={13} style={{ width: '100%', height: 44 }}
+            onPress={() => !busy && go('apple')} />
+        ) : <Action secondary label="Apple" testID="apple-signin" disabled={blocked || !!busy} onPress={() => go('apple')} />}
+      </View>
+      <View style={{ flex: 1 }}>
+        <Action secondary label="Google" testID="google-signin" disabled={blocked || !!busy} onPress={() => go('google')} />
+      </View>
+    </>
+  );
   return (
     <>
       {native ? (
@@ -92,13 +109,15 @@ function SocialButtons({ link, onDone }: { link?: boolean; onDone?: () => void }
   );
 }
 
-type Step = 'welcome' | 'intro' | 'account' | 'verify' | 'family' | 'baby' | 'join';
+type Step = 'welcome' | 'account' | 'verify' | 'family' | 'baby' | 'join';
 
 /** Everything before the family is ready: welcome, account, family setup. */
 export function Onboarding() {
   const k = useKobbi();
   const signedIn = !!k.user;
   const [step, setStep] = useState<Step>(signedIn ? 'family' : 'welcome');
+  const [showDev, setShowDev] = useState(false);
+  const [agreed, setAgreed] = useState(false);
   const [devBusy, setDevBusy] = useState(false);
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
   const [email, setEmail] = useState('');
@@ -111,7 +130,7 @@ export function Onboarding() {
     if (!signedIn && (step === 'family' || step === 'baby' || step === 'join')) setStep('welcome');
   }, [signedIn]);
   useEffect(() => {
-    if (signedIn && (step === 'welcome' || step === 'intro' || step === 'account' || step === 'verify')) setStep(joinCode.current ? 'family' : 'family');
+    if (signedIn && (step === 'welcome' || step === 'account' || step === 'verify')) setStep('family');
   }, [signedIn]);
 
   if (k.joinPending) return <Waiting />;
@@ -119,15 +138,15 @@ export function Onboarding() {
 
   if (step === 'welcome')
     return (
-      <Page>
-        <Progress step={1} of={4} />
-        <T bold size={34} style={{ marginTop: 20 }}>Kobbi</T>
-        <Hero />
-        <T bold size={24}>Every little moment, together.</T>
-        <T sub>A shared space for your growing family.</T>
-        <Btn testID="get-started" label="Get started" onPress={() => setStep('intro')} />
-        <Btn label="Log in" kind="ghost" onPress={() => { setMode('login'); setStep('account'); }} />
-        {DEV_MODE ? (
+      <Entry>
+        <Text accessibilityRole="header" style={entry.headline}>{'Every little moment,\ntogether.'}</Text>
+        <Text style={entry.caption}>A shared space for your growing family.</Text>
+        <Action testID="get-started" label="Create account" onPress={() => { setMode('signup'); setStep('account'); }} />
+        <Action secondary label="Log in" onPress={() => { setMode('login'); setStep('account'); }} />
+        {DEV_MODE && <Pressable accessibilityRole="button" onPress={() => setShowDev(!showDev)}>
+          <Text style={entry.link}>{showDev ? 'Hide developer access' : 'Developer access'}</Text>
+        </Pressable>}
+        {DEV_MODE && showDev ? (
           <Card>
             <T bold>🛠 Developer access</T>
             <T sub size={13}>Skip login. Makes a test family with sample records and turns on every feature, including the Parent Village.</T>
@@ -135,52 +154,61 @@ export function Onboarding() {
             <Link label="Start empty (no sample data)" onPress={async () => { setDevBusy(true); await k.devStart(false); setDevBusy(false); }} />
           </Card>
         ) : null}
-      </Page>
+      </Entry>
     );
 
-  if (step === 'intro')
+  if (step === 'account') {
+    const signup = mode === 'signup';
     return (
-      <Page>
-        <Progress step={2} of={4} />
-        <T bold size={26} style={{ marginTop: 20 }}>Welcome to Kobbi</T>
-        <Hero size={150} />
-        <T bold size={20}>A little help, every day.</T>
-        <T sub>Log feeds, sleep and diapers in a tap. Everyone in the family sees what happened and what comes next — and who's on duty.</T>
-        <Btn label="Next" onPress={() => { setMode('signup'); setStep('account'); }} />
-        <Link label="Skip introduction" onPress={() => { setMode('signup'); setStep('account'); }} />
-      </Page>
-    );
-
-  if (step === 'account')
-    return (
-      <Page>
-        <Progress step={3} of={4} />
-        <T bold size={26}>{mode === 'signup' ? 'Your account' : 'Account sign-in'}</T>
-        <Seg options={[['signup', 'Sign up'], ['login', 'Log in']]} value={mode} onChange={setMode} />
-        <T sub size={13}>Each caregiver uses their own account, so private settings stay with the right person.</T>
-        <SocialButtons />
-        <T sub size={13}>Or use email</T>
-        <Field testID="email" label="Email address" placeholder="name@example.com" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-        <T sub size={12}>We'll email you a 6-digit code — no password to remember.</T>
-        <Row style={{ justifyContent: 'center', gap: 18 }}>
-          <Link label="Terms of Use" onPress={() => Linking.openURL(TERMS_URL)} />
-          <Link label="Privacy Policy" onPress={() => Linking.openURL(PRIVACY_URL)} />
-        </Row>
-        <Btn
-          testID="send-code"
-          label={busy ? 'Sending…' : 'Continue'}
-          disabled={busy || !/^\S+@\S+\.\S+$/.test(email.trim())}
+      <Entry back={() => setStep('welcome')}>
+        <Text accessibilityRole="header" style={entry.title}>{signup ? 'Create your account' : 'Welcome back!'}</Text>
+        <Text style={entry.body}>{signup ? 'One personal account for every caregiver.' : 'Log in to your family’s care space.'}</Text>
+        {signup && <>
+          <Text style={entry.body}>Full name</Text>
+          <TextInput accessibilityLabel="Full name" style={entry.field} placeholder="Your name" placeholderTextColor="#78717f"
+            autoComplete="name" value={name} onChangeText={setName} />
+        </>}
+        <Text style={entry.body}>Email address</Text>
+        <TextInput testID="email" accessibilityLabel="Email address" style={entry.field} placeholder="you@example.com"
+          placeholderTextColor="#78717f" value={email} editable={!busy} onChangeText={setEmail}
+          keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
+        <Text style={entry.body}>We’ll email you a 6-digit code to continue.</Text>
+        <View style={entry.row}>
+          {signup && <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agreed }}
+            accessibilityLabel="I agree to the Terms of Use and Privacy Policy" hitSlop={6} onPress={() => setAgreed(!agreed)}>
+            <Text style={entry.body}>{agreed ? '☑' : '☐'} I agree to the</Text>
+          </Pressable>}
+          <Text accessibilityRole="link" style={entry.link} onPress={() => Linking.openURL(TERMS_URL)}>Terms of Use</Text>
+          <Text style={entry.body}>{signup ? 'and' : '·'}</Text>
+          <Text accessibilityRole="link" style={entry.link} onPress={() => Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
+        </View>
+        <Action testID="send-code" label={busy ? 'Sending…' : 'Send email code'}
+          disabled={busy || (signup && (!agreed || !name.trim())) || !/^\S+@\S+\.\S+$/.test(email.trim())}
           onPress={async () => {
             setBusy(true);
-            const ok = await k.sendCode(email, mode);
-            setBusy(false);
-            if (ok) setStep('verify');
+            try {
+              if (await k.sendCode(email, mode)) setStep('verify');
+            } finally {
+              setBusy(false);
+            }
           }}
         />
-        {cloud ? <Link label="Try first as a guest (you can add email later)" onPress={() => k.continueAsGuest()} /> : null}
-        <Link label="‹ Back" onPress={() => setStep('welcome')} />
-      </Page>
+        {cloud && <>
+          <Text style={[entry.body, { textAlign: 'center' }]}>or continue with</Text>
+          <View style={entry.row}><SocialButtons blocked={busy || (signup && !agreed)} /></View>
+        </>}
+        <View style={entry.row}>
+          <Text style={entry.body}>{signup ? 'Already have an account?' : 'New to KOBBI?'}</Text>
+          <Pressable accessibilityRole="button" disabled={busy} onPress={() => setMode(signup ? 'login' : 'signup')}>
+            <Text style={entry.link}>{signup ? 'Log in' : 'Create account'}</Text>
+          </Pressable>
+        </View>
+        {cloud && <Pressable accessibilityRole="button" disabled={busy} onPress={() => k.continueAsGuest()}>
+          <Text style={entry.link}>Try first as a guest</Text>
+        </Pressable>}
+      </Entry>
     );
+  }
 
   if (step === 'verify') return <Verify email={email} mode={mode} onBack={() => setStep('account')} />;
 
