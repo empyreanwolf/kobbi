@@ -247,6 +247,7 @@ export function HomeScreen() {
         </Pressable>
       </Row>
 
+      <ListRow testID="home-resources" icon="📚" title="Parent resources" sub="Newborn care, recovery and support for both parents" onPress={() => nav.push('resources')} />
       <ListRow testID="home-forum" icon="💬" title="Parent Village forum" sub="Ask a question or join a discussion" onPress={() => nav.setTab('village')} />
 
       {tips.slice(0, 1).map((tip) => (

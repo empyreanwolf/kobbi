@@ -62,6 +62,7 @@ export function JourneyScreen() {
     <Page>
       <Header title={`${k.family.baby_name}’s journey`} />
       <Seg options={[['growth', 'Growth'], ['milestones', 'Milestones'], ['memories', 'Memories']]} value={tab} onChange={setTab} />
+      <ListRow icon="📚" title="Parent resources" sub="Guides, support lines and Singapore benefits" onPress={() => nav.push('resources')} />
       {tab === 'growth' ? <Growth /> : tab === 'milestones' ? <Milestones /> : <Memories />}
     </Page>
   );
@@ -390,6 +391,7 @@ export function TipsScreen() {
   return (
     <Page>
       <Header title="Care tips" onBack={nav.pop} />
+      <ListRow title="All parent resources" sub="Find and save guides for your family" onPress={() => nav.push('resources')} />
       <Seg options={[['feeding', 'Feeding'], ['sleep', 'Sleep'], ['wellbeing', 'Wellbeing']]} value={tab} onChange={setTab} />
       {mine.map((tip) => (
         <Card key={tip.key}>

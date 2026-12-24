@@ -17,6 +17,7 @@ import { DetectionScreen, MonitorCameraScreen, MonitorConnectScreen } from './sr
 import { JournalScreen, MyRestScreen, RoutineScreen, SupportScreen } from './src/rest';
 import { DecorateScreen, ProgressScreen, QuestsScreen, ShopScreen } from './src/quests';
 import { ClinicsScreen, JourneyScreen, MeasureHistoryScreen, MeasureScreen, ReportScreen, TipsScreen, VisitScreen } from './src/journey';
+import { ResourcesScreen } from './src/resources';
 import { BlockedScreen, ChatScreen, GroupScreen, GuidelinesScreen, ModScreen, NewPostScreen, PantryScreen, PostScreen, ProductScreen, ReadingScreen, SavedScreen as SavedPostsScreen, VillageScreen } from './src/village';
 import { finishGoogleReturn } from './src/backup';
 import { ExportMemoriesScreen, GalleryScreen, MonthScreen, PortraitScreen } from './src/gallery';
@@ -32,7 +33,7 @@ const ROUTES: Record<string, React.ComponentType> = {
   progress: ProgressScreen, decorate: DecorateScreen, shop: ShopScreen,
   measure: MeasureScreen, measureHistory: MeasureHistoryScreen, visit: VisitScreen, report: ReportScreen, clinics: ClinicsScreen, tips: TipsScreen,
   post: PostScreen, newPost: NewPostScreen, group: GroupScreen, chat: ChatScreen, blocked: BlockedScreen, savedPosts: SavedPostsScreen,
-  reading: ReadingScreen, guidelines: GuidelinesScreen, pantry: PantryScreen, product: ProductScreen, mod: ModScreen,
+  resources: ResourcesScreen, reading: ReadingScreen, guidelines: GuidelinesScreen, pantry: PantryScreen, product: ProductScreen, mod: ModScreen,
   gallery: GalleryScreen, month: MonthScreen, portrait: PortraitScreen, exportMemories: ExportMemoriesScreen,
   profile: ProfileScreen, avatar: AvatarScreen, family: FamilyScreen, invite: InviteScreen, devices: DevicesScreen, privacy: PrivacyScreen,
   appearance: AppearanceScreen, features: FeaturesScreen, help: HelpScreen, dev: DevScreen, photoBackup: PhotoBackupScreen,
