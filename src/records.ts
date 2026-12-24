@@ -77,7 +77,7 @@ export function describe(e: Ev): { icon: string; title: string; detail: string; 
     case 'duty':
       return { icon: '🤝', title: 'Took over duty', detail: '', kind: 'other' };
     case 'photo':
-      return { icon: '📸', title: 'Photo', detail: e.note ?? '', kind: 'other' };
+      return { icon: '📸', title: e.data?.studio === 'poster' ? 'First-year poster' : e.data?.studio ? 'Studio portrait' : 'Photo', detail: e.note ?? '', kind: 'other' };
     default:
       return { icon: '•', title: e.type, detail: '', kind: 'other' };
   }

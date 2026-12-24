@@ -266,6 +266,7 @@ function Memories() {
     <>
       <ListRow icon="📷" title="LittleCam Gallery" sub="Monthly portraits · months 01–12" onPress={() => nav.push('gallery')} />
       <ListRow icon="🖼️" title="Create a portrait" onPress={() => nav.push('portrait')} />
+      <ListRow testID="open-studio" icon="🎨" title="Baby Studio" sub="Scenes, costumes and first-year posters" onPress={() => nav.push('studio')} />
       <ListRow icon="📦" title="Export memories" sub="Collage or year-one summary" onPress={() => nav.push('exportMemories')} />
       <T bold>Recent photos</T>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>

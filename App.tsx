@@ -20,6 +20,7 @@ import { ClinicsScreen, JourneyScreen, MeasureHistoryScreen, MeasureScreen, Repo
 import { ResourcesScreen } from './src/resources';
 import { BlockedScreen, ChatScreen, GroupScreen, GuidelinesScreen, ModScreen, NewPostScreen, PantryScreen, PostScreen, ProductScreen, ReadingScreen, SavedScreen as SavedPostsScreen, VillageScreen } from './src/village';
 import { finishGoogleReturn } from './src/backup';
+import { CreationScreen, StudioEditScreen, StudioScreen } from './src/studio';
 import { ExportMemoriesScreen, GalleryScreen, MonthScreen, PortraitScreen } from './src/gallery';
 import { AppearanceScreen, AvatarScreen, DevicesScreen, FamilyScreen, FeaturesScreen, HelpScreen, DevScreen, PhotoBackupScreen, InviteScreen, MeScreen, PrivacyScreen, ProfileScreen } from './src/me';
 
@@ -36,10 +37,10 @@ const ROUTES: Record<string, React.ComponentType> = {
   resources: ResourcesScreen, reading: ReadingScreen, guidelines: GuidelinesScreen, pantry: PantryScreen, product: ProductScreen, mod: ModScreen,
   gallery: GalleryScreen, month: MonthScreen, portrait: PortraitScreen, exportMemories: ExportMemoriesScreen,
   profile: ProfileScreen, avatar: AvatarScreen, family: FamilyScreen, invite: InviteScreen, devices: DevicesScreen, privacy: PrivacyScreen,
-  appearance: AppearanceScreen, features: FeaturesScreen, help: HelpScreen, dev: DevScreen, photoBackup: PhotoBackupScreen,
+  appearance: AppearanceScreen, features: FeaturesScreen, help: HelpScreen, dev: DevScreen, photoBackup: PhotoBackupScreen, studio: StudioScreen, studioEdit: StudioEditScreen, creation: CreationScreen,
 };
 /** Focused, full-screen tasks hide the tab bar. */
-const FULL = new Set(['bottle', 'nursing', 'pump', 'saved', 'monitorCamera', 'portrait', 'setupComplete', 'linkEmail', 'quick', 'measure', 'chat', 'newPost']);
+const FULL = new Set(['bottle', 'nursing', 'pump', 'saved', 'monitorCamera', 'portrait', 'studioEdit', 'setupComplete', 'linkEmail', 'quick', 'measure', 'chat', 'newPost']);
 
 const TABS: [TabKey, string, string][] = [
   ['home', '🏡', 'Home'], ['log', '📋', 'Care Log'], ['quests', '🧱', 'Quests'], ['journey', '🌱', 'Journey'], ['village', '🏘️', 'Village'], ['me', '🙂', 'Me'],

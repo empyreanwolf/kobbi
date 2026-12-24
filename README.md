@@ -97,3 +97,9 @@ Built and live; each part switches on once its keys are added. Until then the bu
 - Forum: topics, search, Latest / Most helpful / Unanswered, threaded replies, Helpful votes. Guests can read; posting needs an account.
 - Night Owl and approved groups have a live chat room. Night Owl messages clear after 24 hours.
 - **Needs `supabase/migration_005_forum_live.sql` run once in Supabase.** Until then: Helpful votes and live chat say they are switching on, and a reply to a reply is posted as a normal reply starting with @alias.
+
+## Baby Studio (v2.4.0)
+- Journey → Memories → Baby Studio: scene portraits (backgrounds, costumes, stickers, text, background removal) and first-year posters.
+- The editor is one page, `studio/studio.html`, used on web and inside the phone app. After editing it run `npm run studio` to regenerate `src/studioHtml.ts`.
+- Background removal runs on the device with MediaPipe (Apache 2.0), served from `public/studio/mp` on the website. No paid AI calls.
+- Saved as private family photo events; posters keep their layout so they can be edited again. No database change needed.

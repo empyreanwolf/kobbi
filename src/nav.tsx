@@ -16,6 +16,9 @@ interface Nav {
   params: any;
 }
 
+/** A screen with unsaved work can take over Android's back button. */
+export const backGuard: { current: (() => boolean) | null } = { current: null };
+
 const Ctx = createContext<Nav | null>(null);
 /** Params of the screen currently being rendered (each stacked screen keeps its own). */
 const RouteCtx = createContext<Route | null>(null);
@@ -54,6 +57,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   }, []);
   useEffect(() => {
     const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (backGuard.current?.()) return true;
       if (ref.current.length) {
         pop();
         return true;

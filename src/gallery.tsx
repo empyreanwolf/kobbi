@@ -52,6 +52,7 @@ export function GalleryPanel() {
           </Pressable>
         ))}
       </View>
+      <ListRow testID="gallery-studio" icon="🎨" title="Baby Studio" sub="Scenes, costumes, stickers and first-year posters" onPress={() => nav.push('studio')} />
       <T sub size={12}>Empty months aren't missing tasks. Nothing here is shared with the community.</T>
       <Row>
         <Btn label="Year-one collection" kind="soft" style={{ flex: 1 }} onPress={() => nav.push('exportMemories')} />
@@ -66,10 +67,6 @@ export function GalleryScreen() {
   return (
     <Page>
       <Header title="LittleCam Gallery" onBack={nav.pop} />
-      {Platform.OS === 'web' && (
-        <ListRow icon="🎂" title="My first year" sub="12 monthly stickers or magazine covers · Save a poster or a single month"
-          onPress={() => window.open('/first-year.html', '_blank', 'noopener,noreferrer')} />
-      )}
       <GalleryPanel />
     </Page>
   );

@@ -42,7 +42,7 @@ async function phoneAlbumSave(localUri: string) {
 }
 
 /** A local file for a stored photo (downloads cloud photos into the cache first). */
-async function localFile(ref: PhotoRef, localUri?: string): Promise<string> {
+export async function localFile(ref: PhotoRef, localUri?: string): Promise<string> {
   if (localUri && !/^https?:/i.test(localUri)) return localUri;
   if (ref.uri && !/^https?:/i.test(ref.uri)) return ref.uri;
   if (!ref.path || !sb) throw new Error('Photo not found');
@@ -151,7 +151,7 @@ export function allPhotos(family: Family | null, events: Ev[]): { ref: PhotoRef;
     if (!ref) continue;
     const day = e.started_at.slice(0, 10);
     if (e.type === 'milestone') out.push({ ref, kind: 'milestone', name: `${day}-${(e.subtype ?? 'milestone').replace(/[^\w -]/g, '')}.jpg` });
-    else if (e.type === 'photo') out.push({ ref, kind: e.data?.monitor ? 'monitor' : 'portrait', name: e.data?.month ? `month-${String(e.data.month).padStart(2, '0')}.jpg` : `${day}-moment.jpg` });
+    else if (e.type === 'photo') out.push({ ref, kind: e.data?.monitor ? 'monitor' : 'portrait', name: e.data?.studio === 'poster' ? `first-year-poster-${day}.jpg` : e.data?.month ? `month-${String(e.data.month).padStart(2, '0')}.jpg` : `${day}-moment.jpg` });
   }
   return out;
 }
