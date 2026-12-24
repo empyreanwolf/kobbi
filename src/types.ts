@@ -107,6 +107,8 @@ export interface Settings {
   emergency: string;
   readAt: number; // notifications read up to (ms)
   dismissedTips: string[];
+  /** Look of the welcome and sign-in screens. */
+  entryLook: 'purple' | 'kobbi';
   /** Backup copies of Kobbi photos: this phone's Photos app, and the person's own Google Photos. */
   backupPhone: boolean;
   backupGoogle: boolean;

@@ -413,6 +413,7 @@ export function AppearanceScreen() {
           <T sub size={12}>The moon on Home switches straight away; returning to automatic follows this schedule.</T>
         </Card>
       )}
+      <Toggle title="Purple welcome design" sub="Welcome and sign-in screens. Off uses Kobbi’s cream colours and family characters. For purple inside the app, pick Soft Lavender above." value={s.entryLook !== 'kobbi'} onChange={(v) => k.setSettings({ entryLook: v ? 'purple' : 'kobbi' })} />
       <Toggle title="Higher contrast" value={s.contrast} onChange={(v) => k.setSettings({ contrast: v })} />
       <Toggle title="Reduce motion" value={s.reduceMotion} onChange={(v) => k.setSettings({ reduceMotion: v })} />
       <Toggle title="Larger text" value={s.largeText} onChange={(v) => k.setSettings({ largeText: v })} />

@@ -1,10 +1,31 @@
 import React, { useState } from 'react';
-import { Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { Image, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, useWindowDimensions, View } from 'react-native';
+import { ART } from './avatar';
+import { useKobbi } from './store';
 import Svg, { Circle, Defs, Ellipse, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 
-const purple = '#8465b1';
-const ink = '#392d4b';
-const edge = '#e6dded';
+export const LOOKS = {
+  purple: { main: '#8465b1', link: '#7352a3', ink: '#392d4b', sub: '#6d617e', edge: '#e6dded', panel: '#ffffff', head: '#e8def6', from: '#e5d9f5', to: '#f9f5fc', canvas: '#ede7f4', soft: '#eee5f6' },
+  kobbi: { main: '#3F3127', link: '#855425', ink: '#3F3127', sub: '#75655a', edge: '#E6D9C6', panel: '#FFFBF5', head: '#EFE6D8', from: '#F7F1E8', to: '#FFFBF5', canvas: '#EFE6D8', soft: '#EFE6D8' },
+};
+type Look = (typeof LOOKS)['purple'];
+
+/** Colours and styles for the look chosen in Appearance. */
+export function useEntry() {
+  const key = useKobbi().settings.entryLook === 'kobbi' ? 'kobbi' : 'purple';
+  return { key, look: LOOKS[key], styles: SHEETS[key] };
+}
+
+function Characters({ compact }: { compact: boolean }) {
+  const h = compact ? 120 : 170;
+  return (
+    <View accessibilityLabel="Family illustration" style={{ flexDirection: 'row', justifyContent: 'center', alignItems: 'flex-end', marginVertical: compact ? 2 : 20 }}>
+      <Image source={ART.mama.src} style={{ width: h * ART.mama.ratio, height: h }} resizeMode="contain" />
+      <Image source={ART.baby.src} style={{ width: h * 0.45 * ART.baby.ratio, height: h * 0.45, marginLeft: -18, marginBottom: h * 0.12 }} resizeMode="contain" />
+      <Image source={ART.dada.src} style={{ width: h * ART.dada.ratio, height: h }} resizeMode="contain" />
+    </View>
+  );
+}
 
 function Family({ compact }: { compact: boolean }) {
   return (
@@ -35,8 +56,9 @@ function Family({ compact }: { compact: boolean }) {
   );
 }
 
-type EntryProps = { back?: () => void; more?: () => void; children: React.ReactNode };
-export function Entry({ back, more, children }: EntryProps) {
+type EntryProps = { back?: () => void; children: React.ReactNode };
+export function Entry({ back, children }: EntryProps) {
+  const { key, look, styles } = useEntry();
   const { width, height } = useWindowDimensions();
   React.useEffect(() => {
     if (Platform.OS !== 'web' || typeof document === 'undefined') return;
@@ -49,15 +71,11 @@ export function Entry({ back, more, children }: EntryProps) {
   return (
     <View style={[{flex: 1}, desktop && styles.canvas]}>
       <View style={desktop ? styles.frame : {flex: 1}}>
-        {desktop && <View accessible={false} aria-hidden style={styles.status}>
-          <Text style={styles.statusText}>9:41</Text>
-          <Text style={styles.statusText}><Text style={{fontSize: 9}}>Synced</Text> ▂▅▇  92%</Text>
-        </View>}
-        <View style={[{flex: 1, backgroundColor: '#e8def6'}, !back && Platform.OS === 'web' && styles.gradient]}>
+        <View style={[{flex: 1, backgroundColor: look.head}, !back && Platform.OS === 'web' && styles.gradient]}>
           {!back && Platform.OS !== 'web' && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
             <Svg width="100%" height="100%">
               <Defs><LinearGradient id="welcome" x1="0%" y1="10%" x2="100%" y2="90%">
-                <Stop offset="0%" stopColor="#e5d9f5" /><Stop offset="100%" stopColor="#f9f5fc" />
+                <Stop offset="0%" stopColor={look.from} /><Stop offset="100%" stopColor={look.to} />
               </LinearGradient></Defs>
               <Rect width="100%" height="100%" fill="url(#welcome)" />
             </Svg>
@@ -65,12 +83,11 @@ export function Entry({ back, more, children }: EntryProps) {
           <ScrollView nativeID="kobbi-entry" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
             contentContainerStyle={back ? {flexGrow: 1, paddingTop: 12} : styles.center}>
             {back && <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={back}
-              style={{ position:'absolute', top:8, left:12, width:22, zIndex:1 }}>
-              <Text style={{ fontSize:30, lineHeight:36, textAlign:'center', color:ink }}>‹</Text>
+              style={{ position:'absolute', top:4, left:4, width:44, height:44, justifyContent:'center', zIndex:1 }}>
+              <Text style={{ fontSize:30, lineHeight:36, textAlign:'center', color:look.ink }}>‹</Text>
             </Pressable>}
-            <Text onLongPress={more} accessibilityHint={more ? 'Long press for more options' : undefined}
-              style={[styles.brand, back && {fontSize:21,lineHeight:24}]}>KOBBI ✿</Text>
-            <Family compact={!!back} />
+            <Text style={[styles.brand, back && {fontSize:21,lineHeight:24}]}>KOBBI ✿</Text>
+            {key === 'kobbi' ? <Characters compact={!!back} /> : <Family compact={!!back} />}
             {back ? <View style={styles.panel}>{children}</View> : children}
           </ScrollView>
         </View>
@@ -80,50 +97,50 @@ export function Entry({ back, more, children }: EntryProps) {
 }
 
 export function Input({label, ...props}: React.ComponentProps<typeof TextInput> & {label:string}) {
+  const { styles } = useEntry();
   const [show,setShow] = useState(false);
   return <View style={{gap:5}}>
     <Text style={styles.label}>{label}</Text>
-    <TextInput {...props} accessibilityLabel={label} style={[styles.field, props.secureTextEntry && {paddingRight:55}]}
+    <TextInput {...props} accessibilityLabel={label} style={[styles.field, props.secureTextEntry && {paddingRight:66}]}
       placeholderTextColor="#757575" secureTextEntry={props.secureTextEntry && !show} />
     {props.secureTextEntry && <Text accessibilityRole="button" onPress={()=>setShow(!show)}
-      style={[styles.link,{position:'absolute',right:10,bottom:12,fontSize:13}]}>{show?'Hide':'Show'}</Text>}
+      style={[styles.link,{position:'absolute',right:0,bottom:0,paddingHorizontal:14,lineHeight:46}]}>{show?'Hide':'Show'}</Text>}
   </View>;
 }
 
 type ActionProps = { label: string; onPress: () => void; disabled?: boolean; secondary?: boolean; testID?: string };
 export function Action({ label, onPress, disabled, secondary, testID }: ActionProps) {
+  const { look, styles } = useEntry();
   return (
     <Pressable accessibilityRole="button" testID={testID} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.action, secondary && styles.secondary, { opacity: pressed && !disabled ? 0.8 : 1 }]}>
-      <Text style={{ fontWeight: '700', fontSize: 13, color: secondary ? purple : 'white' }}>{label}</Text>
+      style={({ pressed }) => [styles.action, secondary && styles.secondary, { opacity: disabled ? 0.5 : pressed ? 0.8 : 1 }]}>
+      <Text style={{ fontWeight: '700', fontSize: 16, color: secondary ? look.link : 'white' }}>{label}</Text>
     </Pressable>
   );
 }
 
 
-export const styles = StyleSheet.create({
-  canvas: { alignItems:'center', justifyContent:'center', backgroundColor:'#ede7f4',
-    ...Platform.select({web:{backgroundImage:'radial-gradient(at 10% 5%, #f9f6ff, #ede7f4 55%, #e5daef)'} as object}) },
-  frame: { width:405, height:720, backgroundColor:'#fcfaff', borderColor:'#cdbdde', borderWidth:1,
-    boxShadow:'0px 25px 70px rgba(52,39,70,0.2)' },
-  status: {height:27, paddingHorizontal:18, flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
-  statusText: { fontSize:11, fontWeight:'700', color:'#332845' },
-  gradient: { backgroundColor:'#e5d9f5', ...Platform.select({web:{backgroundImage:'linear-gradient(160deg, #e5d9f5, #f9f5fc)'} as object}) },
+const sheet = (c: Look) => StyleSheet.create({
+  canvas: { alignItems:'center', justifyContent:'center', backgroundColor:c.canvas },
+  frame: { width:420, height:'94%', maxHeight:860, borderRadius:28, overflow:'hidden', borderColor:c.edge, borderWidth:1,
+    boxShadow:'0px 25px 70px rgba(52,39,70,0.18)' },
+  gradient: { backgroundColor:c.from, ...Platform.select({web:{backgroundImage:`linear-gradient(160deg, ${c.from}, ${c.to})`} as object}) },
   center: {flexGrow:1, justifyContent:'center', padding:24},
-  brand: {fontWeight:'900',letterSpacing:2,fontSize:31,lineHeight:37,color:purple,textAlign:'center'},
-  panel: {flexGrow:1, backgroundColor:'white',borderTopLeftRadius:28,borderTopRightRadius:28,padding:20,paddingBottom:24},
-  title: {fontWeight:'700', color:'#30283d', fontSize:25,lineHeight:29,marginBottom:5},
-  headline: {fontWeight:'700', color:ink,fontSize:29,lineHeight:33.35,textAlign:'center'},
-  body: {fontSize:11,lineHeight:16,color:'#7d728d',marginBottom:15},
-  label: {fontSize:11,fontWeight:'700',lineHeight:12,color:'#7d728d'},
-  caption: {color:ink,fontSize:13,lineHeight:15,textAlign:'center',marginTop:18,marginBottom:36},
-  action: {backgroundColor:purple,minHeight:38,borderRadius:12,alignItems:'center',justifyContent:'center'},
-  secondary: {backgroundColor:'white',borderWidth:1,borderColor:edge},
-  field: {backgroundColor:'white',color:'#332845',borderWidth:1,borderColor:edge,borderRadius:11,paddingHorizontal:11,
-    paddingVertical:0,height:39,fontSize:13,fontWeight:'700'},
-  link: {color:purple,fontWeight:'600',fontSize:12,lineHeight:15,textAlign:'center'},
+  brand: {fontWeight:'900',letterSpacing:2,fontSize:31,lineHeight:37,color:c.main,textAlign:'center'},
+  panel: {flexGrow:1, backgroundColor:c.panel,borderTopLeftRadius:28,borderTopRightRadius:28,padding:20,paddingBottom:24},
+  title: {fontWeight:'700', color:c.ink, fontSize:25,lineHeight:30,marginBottom:5},
+  headline: {fontWeight:'700', color:c.ink,fontSize:29,lineHeight:34,textAlign:'center'},
+  body: {fontSize:15,lineHeight:21,color:c.sub,marginBottom:15},
+  label: {fontSize:14,fontWeight:'700',lineHeight:18,color:c.sub},
+  caption: {color:c.ink,fontSize:15,lineHeight:21,textAlign:'center',marginTop:12,marginBottom:24},
+  action: {backgroundColor:c.main,minHeight:46,borderRadius:14,alignItems:'center',justifyContent:'center',paddingHorizontal:10},
+  secondary: {backgroundColor:c.panel,borderWidth:1,borderColor:c.edge},
+  field: {backgroundColor:'white',color:c.ink,borderWidth:1,borderColor:c.edge,borderRadius:12,paddingHorizontal:12,
+    paddingVertical:0,height:46,fontSize:16,fontWeight:'600'},
+  link: {color:c.link,fontWeight:'700',fontSize:14,lineHeight:32,textAlign:'center'},
   row: {flexDirection:'row',alignItems:'center',justifyContent:'center',gap:8},
-  rule: {flex:1,height:1,backgroundColor:edge},
-  small: {fontSize:10,lineHeight:15,color:'#30283d'},
-  legal: {fontSize:10,lineHeight:15,color:purple,fontWeight:'600'},
+  rule: {flex:1,height:1,backgroundColor:c.edge},
+  small: {fontSize:14,lineHeight:30,color:c.ink},
+  legal: {fontSize:14,lineHeight:30,color:c.link,fontWeight:'600'},
 });
+const SHEETS = { purple: sheet(LOOKS.purple), kobbi: sheet(LOOKS.kobbi) };

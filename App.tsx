@@ -128,9 +128,14 @@ function Shell() {
         )}
       </View>
       {k.toast ? (
-        <View pointerEvents="none" style={{ position: 'absolute', left: 20, right: 20, bottom: showTabs ? 96 : 40, alignItems: 'center' }}>
-          <View style={{ backgroundColor: t.ink, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10 }}>
-            <Text testID="toast" style={{ color: t.inkText, fontWeight: '600' }}>{k.toast}</Text>
+        <View pointerEvents="box-none" style={{ position: 'absolute', left: 20, right: 20, bottom: showTabs ? 96 : 40, alignItems: 'center' }}>
+          <View pointerEvents={k.toastUndo ? 'auto' : 'none'} style={{ backgroundColor: t.ink, borderRadius: 14, paddingHorizontal: 16, paddingVertical: 10, flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+            <Text testID="toast" style={{ color: t.inkText, fontWeight: '600', flexShrink: 1 }}>{k.toast}</Text>
+            {k.toastUndo ? (
+              <Pressable testID="toast-undo" accessibilityRole="button" hitSlop={14} onPress={k.toastUndo}>
+                <Text style={{ color: t.inkText, fontWeight: '800', textDecorationLine: 'underline' }}>Undo</Text>
+              </Pressable>
+            ) : null}
           </View>
         </View>
       ) : null}

@@ -6,7 +6,7 @@ import { cloud, useKobbi } from './store';
 import { useNav, Page } from './nav';
 import { Btn, Card, Chip, DateTimeSheet, Field, Link, ListRow, MonthGrid, Row, Seg, Sheet, T, fmtDate, useTheme } from './ui';
 import { AVATAR_COLORS, LABELS } from './theme';
-import { Action, Entry, Input, styles as entry } from './entry';
+import { Action, Entry, Input, useEntry } from './entry';
 import { ART } from './avatar';
 import { savePhoto } from './photos';
 import { DEV_MODE } from './config';
@@ -82,7 +82,7 @@ function SocialButtons({ link, onDone, blocked }: { blocked?: boolean; link?: bo
           <AppleAuthentication.AppleAuthenticationButton
             buttonType={AppleAuthentication.AppleAuthenticationButtonType.CONTINUE}
             buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
-            cornerRadius={13} style={{ width: '100%', height: 44 }}
+            cornerRadius={13} style={{ width: '100%', height: 46 }}
             onPress={() => !busy && go('apple')} />
         ) : <Action secondary label="● Apple" testID="apple-signin" disabled={blocked || !!busy} onPress={() => go('apple')} />}
       </View>
@@ -116,7 +116,7 @@ export function Onboarding() {
   const k = useKobbi();
   const signedIn = !!k.user;
   const [step, setStep] = useState<Step>(signedIn ? 'family' : 'welcome');
-  const [showDev, setShowDev] = useState(false);
+  const { look, styles: entry } = useEntry();
   const [password,setPassword] = useState('');
   const [confirm,setConfirm] = useState('');
   const [reset,setReset] = useState<'email' | 'code' | null>(null);
@@ -143,22 +143,19 @@ export function Onboarding() {
 
   if (step === 'welcome')
     return (
-      <Entry more={() => setShowDev(!showDev)}>
+      <Entry>
         <Text accessibilityRole="header" style={entry.headline}>{'Every little moment,\ntogether.'}</Text>
         <Text style={entry.caption}>A shared space for your growing family.</Text>
         <View style={{gap:9}}>
         <Action testID="get-started" label="Create account" onPress={() => { setMode('signup'); setStep('account'); }} />
         <Action secondary label="Log in" onPress={() => { setMode('login'); setStep('account'); }} />
         </View>
-        {showDev && cloud && <Action secondary label="Log in with email code" onPress={()=>{ setMode('login'); setStep('account'); }} />}
-        {showDev && cloud && <Action secondary label="Try first as a guest" onPress={() => k.continueAsGuest()} />}
-        {DEV_MODE && showDev ? (
-          <Card>
-            <T bold>🛠 Developer access</T>
-            <T sub size={13}>Skip login. Makes a test family with sample records and turns on every feature, including the Parent Village.</T>
-            <Btn testID="dev-start" label={devBusy ? 'Setting up…' : 'Developer quick start'} kind="accent" disabled={devBusy} onPress={async () => { setDevBusy(true); await k.devStart(true); setDevBusy(false); }} />
-            <Link label="Start empty (no sample data)" onPress={async () => { setDevBusy(true); await k.devStart(false); setDevBusy(false); }} />
-          </Card>
+        {cloud && <Text accessibilityRole="button" style={[entry.link,{marginTop:8,lineHeight:44}]} onPress={() => k.continueAsGuest()}>Try first as a guest</Text>}
+        {DEV_MODE ? (
+          <View style={{gap:2,marginTop:4}}>
+            <Action secondary testID="dev-start" label={devBusy ? 'Setting up…' : '🛠 Developer quick start'} disabled={devBusy} onPress={async () => { setDevBusy(true); await k.devStart(true); setDevBusy(false); }} />
+            <Text accessibilityRole="button" style={[entry.link,{lineHeight:40,fontWeight:'500'}]} onPress={async () => { if (devBusy) return; setDevBusy(true); await k.devStart(false); setDevBusy(false); }}>Start empty (no sample data)</Text>
+          </View>
         ) : null}
       </Entry>
     );
@@ -208,37 +205,36 @@ export function Onboarding() {
           {signup ? <>
             <Input label="Confirm password" placeholder="Re-enter password" secureTextEntry autoComplete="new-password"
               value={confirm} onChangeText={setConfirm} />
-            <View style={[entry.row,{justifyContent:'flex-start',gap:3,minHeight:19,flexWrap:'wrap'}]}>
+            <View style={[entry.row,{justifyContent:'flex-start',gap:3,minHeight:30,flexWrap:'wrap'}]}>
               <Pressable accessibilityRole="checkbox" accessibilityState={{checked:agreed}} onPress={()=>setAgreed(!agreed)}
-                style={[entry.row,{gap:5,paddingLeft:4}]} hitSlop={4}>
-                <Text style={{width:13,height:13,borderRadius:2,borderWidth:1,borderColor:'#777',fontSize:11,lineHeight:11,textAlign:'center',color:'#655770'}}>{agreed?'✓':''}</Text>
+                style={[entry.row,{gap:5,paddingLeft:4}]} hitSlop={10}>
+                <Text style={{width:20,height:20,borderRadius:5,borderWidth:1.5,borderColor:look.sub,fontSize:14,lineHeight:18,textAlign:'center',color:look.link}}>{agreed?'✓':''}</Text>
                 <Text style={entry.small}>I agree to the</Text>
               </Pressable>
-              {legal}<Text style={entry.small}>.</Text>
+              {legal}
             </View>
-          </> : <Text accessibilityRole="button" style={[entry.link,{alignSelf:'flex-end',lineHeight:14}]}
+          </> : <Text accessibilityRole="button" style={[entry.link,{alignSelf:'flex-end'}]}
             onPress={()=>{if(!busy){clear();setReset('email');}}}>Forgot password?</Text>}
-          {!signup && !password && validEmail && !showDev && <Text accessibilityRole="button" style={entry.link} onPress={()=>{if(!busy) requestCode(false);}}>Log in with email code</Text>}
+          {!signup && cloud && <Text testID="send-code" accessibilityRole="button" style={entry.link} onPress={()=>{if(!busy) requestCode(false);}}>Log in with email code</Text>}
           <Action testID="password-auth" label={busy ? 'Please wait…' : signup ? 'Create account' : 'Log in'} disabled={busy} onPress={submit} />
           {cloud && <>
             <View style={entry.row}><View style={entry.rule}/><Text style={[entry.label,{fontWeight:'400'}]}>or continue with</Text><View style={entry.rule}/></View>
             <View style={entry.row}><SocialButtons blocked={busy || (signup && !agreed)} /></View>
           </>}
           <View style={[entry.row,{gap:3}]}>
-            <Text style={{fontSize:12,color:'#30283d'}}>{signup ? 'Already have an account?' : 'New to KOBBI?'}</Text>
+            <Text style={{fontSize:14,color:look.ink}}>{signup ? 'Already have an account?' : 'New to KOBBI?'}</Text>
             <Pressable accessibilityRole="button" disabled={busy} onPress={() => {clear();setMode(signup ? 'login' : 'signup');}}>
-              <Text style={[entry.link,{lineHeight:14}]}>{signup ? 'Log in' : 'Create account'}</Text>
+              <Text style={entry.link}>{signup ? 'Log in' : 'Create account'}</Text>
             </Pressable>
           </View>
           {!signup && <View style={[entry.row,{gap:4}]}>{legal}</View>}
-          {!signup && showDev && <Action secondary testID="send-code" label="Log in with email code" disabled={busy} onPress={()=>requestCode(false)} />}
         </View>
         {reset && <View style={{position:'absolute',top:-161,left:0,right:0,bottom:0,backgroundColor:'#30283d90',justifyContent:'center',padding:14,paddingBottom:41}}>
-          <View style={{backgroundColor:'#fcfaff',padding:16,borderRadius:20,gap:10}}>
+          <View style={{backgroundColor:look.panel,padding:16,borderRadius:20,gap:10}}>
             <View style={[entry.row,{justifyContent:'space-between'}]}>
               <Text style={[entry.title,{fontSize:18}]}>Reset password</Text>
               <Pressable accessibilityLabel="Close" accessibilityRole="button" disabled={busy} onPress={clear}>
-                <Text style={{fontSize:20,lineHeight:30,width:30,textAlign:'center',backgroundColor:'#eee5f6',borderRadius:8}}>×</Text>
+                <Text style={{fontSize:22,lineHeight:40,width:40,textAlign:'center',backgroundColor:look.soft,borderRadius:8}}>×</Text>
               </Pressable>
             </View>
             {reset === 'email' ? <>

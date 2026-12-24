@@ -66,6 +66,7 @@ interface State {
   settings: Settings;
   error: string | null;
   toast: string | null;
+  toastUndo: (() => void) | null;
   pending: number; // writes waiting to sync
   isMod: boolean;
   isDev: boolean; // developer mode on this phone
@@ -121,7 +122,7 @@ interface Api extends State {
   setSettings(p: Partial<Settings>): void;
   refresh(): Promise<void>;
   clearError(): void;
-  say(msg: string): void;
+  say(msg: string, undo?: () => void): void;
   fail(e: unknown): void;
 }
 
@@ -132,7 +133,7 @@ const sortEv = (a: Ev[]) => [...a].sort((x, y) => y.started_at.localeCompare(x.s
 export const defaultSettings: Settings = {
   theme: 'oat', night: 'auto', nightFrom: 21, nightTo: 6, contrast: false, reduceMotion: false, largeText: false,
   shortcuts: ['feed', 'diaper', 'pump'], wakeToFeed: true, remindersOn: true, stashOn: false, monitorOn: true, questsOn: true,
-  pumpInMore: true, solidsOn: true, lockPrivate: false, emergency: '995', readAt: 0, dismissedTips: [],
+  pumpInMore: true, solidsOn: true, lockPrivate: false, emergency: '995', readAt: 0, dismissedTips: [], entryLook: 'purple',
   backupPhone: false, backupGoogle: false, backupKinds: ['portrait', 'milestone', 'baby', 'monitor'],
 };
 
@@ -151,7 +152,7 @@ const toUser = (u: any): AuthUser | null => (u ? { id: u.id, email: u.email ?? n
 const empty = { family: null, members: [], events: [], handovers: [], meId: null, joinPending: null } as const;
 
 export function KobbiProvider({ children }: { children: React.ReactNode }) {
-  const [s, setS] = useState<State>({ ready: false, user: null, ...empty, members: [], events: [], handovers: [], settings: defaultSettings, error: null, toast: null, pending: 0, isMod: false, isDev: false, devServer: false, devPractice: false });
+  const [s, setS] = useState<State>({ ready: false, user: null, ...empty, members: [], events: [], handovers: [], settings: defaultSettings, error: null, toast: null, toastUndo: null, pending: 0, isMod: false, isDev: false, devServer: false, devPractice: false });
   const ref = useRef(s);
   ref.current = s;
   const patch = useCallback((p: Partial<State> | ((st: State) => Partial<State>)) => setS((st) => ({ ...st, ...(typeof p === 'function' ? p(st) : p) })), []);
@@ -162,12 +163,12 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
   const note = (text: string) => {
     sticky.current = { text, at: Date.now() };
   };
-  const say = useCallback((msg: string) => {
+  const say = useCallback((msg: string, undo?: () => void) => {
     const st = sticky.current;
     if (st && Date.now() - st.at < 2500 && !msg.includes(st.text)) msg = `${msg} · ${st.text}`;
-    patch({ toast: msg });
+    patch({ toast: msg, toastUndo: undo ? () => { clearTimeout(toastT.current); patch({ toast: null, toastUndo: null }); undo(); } : null });
     clearTimeout(toastT.current);
-    toastT.current = setTimeout(() => patch({ toast: null }), 2600);
+    toastT.current = setTimeout(() => patch({ toast: null, toastUndo: null }), undo ? 8000 : 2600);
   }, [patch]);
 
   // ids this phone changed in the last few seconds: their realtime echoes can arrive late and are skipped,

@@ -32,7 +32,8 @@ function greeting(label: string, night: boolean, sleeping: boolean, baby: string
 // Use the same event as the manual sleep sheets. Ignore a second tap while
 // the optimistic change is being written, including taps on the new avatar.
 async function logNurseryTap(k: ReturnType<typeof useKobbi>, target: 'cot' | 'baby', pending: { current: boolean }, now = new Date()) {
-  if (!k.canLog || pending.current) return;
+  if (!k.canLog) return;
+  if (pending.current) return k.say('Still saving the last tap…');
   const running = activeSleep(k.events);
   if (target === 'cot' && running) return;
   if (target === 'baby' && (!running || !(now.getTime() > Date.parse(running.started_at)))) return;
@@ -40,10 +41,12 @@ async function logNurseryTap(k: ReturnType<typeof useKobbi>, target: 'cot' | 'ba
   try {
     if (running) {
       await k.updateEvent(running.id, { ended_at: now.toISOString() });
+      k.say(`Woke up at ${fmtClock(now.toISOString())}`, () => k.updateEvent(running.id, { ended_at: null }));
     } else {
       const hour = now.getHours();
       const kind = hour >= 19 || hour < 6 ? 'night' : 'nap';
-      await k.addEvent({ type: 'sleep', started_at: now.toISOString(), data: { kind } });
+      const row = await k.addEvent({ type: 'sleep', started_at: now.toISOString(), data: { kind } });
+      if (row) k.say(`Sleep started at ${fmtClock(now.toISOString())}`, () => k.deleteEvent(row.id));
     }
   } finally {
     pending.current = false;
