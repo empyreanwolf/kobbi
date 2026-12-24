@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Linking, Pressable, Text, View } from 'react-native';
+import { Linking, Pressable, ScrollView, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { friendly, sb, useKobbi } from './store';
 import { useIsTop, useNav, Page } from './nav';
@@ -11,8 +11,10 @@ import { sandboxClient, sandboxOn } from './villageMock';
 const vdb = () => (sandboxOn ? (sandboxClient as unknown as NonNullable<typeof sb>) : sb!);
 
 /* ---------------- data ---------------- */
-export interface Post { id: string; group_id: string | null; topic: string | null; title: string | null; body: string; author: string; alias: string; sensitive: boolean; hidden: boolean; replies: number; created_at: string }
-interface Reply { id: string; post_id: string; body: string; author: string; alias: string; hidden: boolean; created_at: string }
+export interface Post { id: string; group_id: string | null; topic: string | null; title: string | null; body: string; author: string; alias: string; sensitive: boolean; hidden: boolean; replies: number; helpful?: number; created_at: string }
+interface Reply { id: string; post_id: string; parent_id?: string | null; body: string; author: string; alias: string; hidden: boolean; helpful?: number; created_at: string }
+interface RoomMsg { id: string; group_id: string; author: string; alias: string; body: string; kind: 'text' | 'cheer'; hidden: boolean; created_at: string }
+type Sort = 'new' | 'top' | 'open';
 interface Group { id: string; slug: string; name: string; description: string | null; kind: 'open' | 'approval'; sort: number }
 interface Chat { id: string; a: string; b: string; a_alias: string | null; b_alias: string | null; a_reveal: string | null; b_reveal: string | null; last_at: string }
 interface Msg { id: string; chat_id: string; sender: string; body: string; created_at: string; hidden: boolean }
@@ -20,12 +22,17 @@ interface Msg { id: string; chat_id: string; sender: string; body: string; creat
 export const TOPICS = ['Night shifts', 'Family routines', 'Feeding', 'Sleep', 'New parents', 'Wellbeing', 'Other'];
 const REASONS = ['Spam or advertising', 'Harassment or hate', 'Unsafe or medical misinformation', 'Shares private information', 'Something else'];
 
+/** Remembered between screens so rooms open without waiting for the alias again. */
+let aliasCache: { key: string; alias: string } | null = null;
 function useProfile() {
   const k = useKobbi();
-  const [alias, setAlias] = useState<string | null | undefined>(undefined);
+  const key = `${k.user?.id}:${k.devSandbox}`;
+  const [alias, setAlias] = useState<string | null | undefined>(aliasCache?.key === key ? aliasCache.alias : undefined);
   const load = useCallback(async () => {
     if (!vdb() || !k.user) return setAlias(null);
     const r = await vdb().from('profiles').select('alias').eq('user_id', k.user.id).maybeSingle();
+    if (r.error && alias) return; // keep the remembered alias when offline
+    if (r.data?.alias) aliasCache = { key, alias: r.data.alias };
     setAlias(r.data?.alias ?? null);
   }, [k.user?.id, k.devSandbox, k.devServer]);
   useEffect(() => {
@@ -51,25 +58,47 @@ function useGroups() {
   return { groups, mine, reload: load };
 }
 
-async function fetchPosts(groupId: string | null, q = '', topic: string | null = null) {
+async function fetchPosts(groupId: string | null, q = '', topic: string | null = null, sort: Sort = 'new') {
   if (!sb) return [] as Post[];
-  let r = vdb().from('posts').select('*').order('created_at', { ascending: false }).limit(60);
-  r = groupId ? r.eq('group_id', groupId) : r.is('group_id', null);
-  if (topic) r = r.eq('topic', topic);
-  if (q.trim()) r = r.or(`title.ilike.%${q.trim().replace(/[%,()]/g, '')}%,body.ilike.%${q.trim().replace(/[%,()]/g, '')}%`);
-  const { data } = await r;
+  const build = (bySort: boolean) => {
+    let r = vdb().from('posts').select('*');
+    if (bySort && sort === 'top') r = r.order('helpful', { ascending: false });
+    r = r.order('created_at', { ascending: false }).limit(60);
+    r = groupId ? r.eq('group_id', groupId) : r.is('group_id', null);
+    if (topic) r = r.eq('topic', topic);
+    if (sort === 'open') r = r.eq('replies', 0);
+    const term = q.trim().replace(/[%,()]/g, '');
+    if (term) r = r.or(`title.ilike.%${term}%,body.ilike.%${term}%`);
+    return r;
+  };
+  let { data, error } = await build(true);
+  if (error && sort === 'top') ({ data } = await build(false)); // before the Helpful column exists
   return (data ?? []) as Post[];
 }
 
+/** Guests (no email yet) can read the general forum; posting needs a verified or developer account. */
+const canPost = (k: ReturnType<typeof useKobbi>) => !k.user?.anon || k.devSandbox || k.devServer;
+
 /* ---------------- gate: verified account + alias ---------------- */
-function VillageGate({ children }: { children: React.ReactNode }) {
+function VillageGate({ children, browse }: { children: React.ReactNode; browse?: boolean }) {
   const k = useKobbi();
   const nav = useNav();
   const { alias, reload } = useProfile();
   const [name, setName] = useState('');
   const [err, setErr] = useState<string | null>(null);
   if (!vdb()) return <Empty text="The Village needs cloud sync." />;
-  if (k.user?.anon && !k.devSandbox && !k.devServer)
+  if (!canPost(k) && browse)
+    return (
+      <>
+        <Card>
+          <T bold>Browsing as a guest</T>
+          <T sub size={13}>Read the general forum freely. Add your email to post, reply, join groups and chat — your family data stays the same.</T>
+          <Btn small label="Add my email" onPress={() => nav.push('linkEmail')} />
+        </Card>
+        {children}
+      </>
+    );
+  if (!canPost(k))
     return (
       <Card>
         <T bold>Join the Parent Village</T>
@@ -118,13 +147,13 @@ export function VillageScreen() {
     <Page>
       <Header title="Parent Village" />
       <Seg options={[['forum', 'Forum'], ['chats', 'Chats'], ['groups', 'Groups'], ['gallery', 'Gallery']]} value={tab} onChange={setTab} />
-      {tab === 'gallery' ? <GalleryPanel /> : <VillageGate>{tab === 'forum' ? <Forum /> : tab === 'chats' ? <Chats /> : <Groups />}</VillageGate>}
+      {tab === 'gallery' ? <GalleryPanel /> : tab === 'forum' ? <VillageGate browse><Forum /></VillageGate> : <VillageGate>{tab === 'chats' ? <Chats /> : <Groups />}</VillageGate>}
     </Page>
   );
 }
 
 function PostRow({ p, onPress }: { p: Post; onPress: () => void }) {
-  return <ListRow title={p.title || p.body.slice(0, 60)} sub={`${p.topic ?? 'General'} · ${p.alias} · ${p.replies} repl${p.replies === 1 ? 'y' : 'ies'} · ${fmtWhen(p.created_at)}${p.hidden ? ' · hidden' : ''}`} onPress={onPress} />;
+  return <ListRow title={p.title || p.body.slice(0, 60)} sub={`${p.topic ?? 'General'} · ${p.alias} · ${p.replies} repl${p.replies === 1 ? 'y' : 'ies'}${p.helpful ? ` · ▲ ${p.helpful} helpful` : ''} · ${fmtWhen(p.created_at)}${p.hidden ? ' · hidden' : ''}`} onPress={onPress} />;
 }
 
 function Forum() {
@@ -132,30 +161,57 @@ function Forum() {
   const nav = useNav();
   const [q, setQ] = useState('');
   const [topic, setTopic] = useState<string | null>(null);
+  const [sort, setSort] = useState<Sort>('new');
   const [posts, setPosts] = useState<Post[] | null>(null);
+  const [recent, setRecent] = useState<Post[]>([]);
   const { groups } = useGroups();
   const top = useIsTop();
-  const load = async () => setPosts(await fetchPosts(null, q, topic));
+  const load = async () => {
+    const [list, latest] = await Promise.all([fetchPosts(null, q, topic, sort), !q && !topic ? fetchPosts(null) : Promise.resolve(null)]);
+    setPosts(list);
+    if (latest) setRecent(latest);
+  };
   useEffect(() => {
     if (!top) return;
     const t = setTimeout(load, q ? 350 : 0);
     return () => clearTimeout(t);
-  }, [q, topic, top]);
+  }, [q, topic, sort, top]);
+  // live: new posts appear without pulling to refresh
+  useEffect(() => {
+    const ch = vdb().channel('forum-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, () => load()).subscribe();
+    return () => {
+      vdb().removeChannel(ch);
+    };
+  }, [q, topic, sort]);
   const owl = groups.find((g) => g.slug === 'night-owl');
+  const write = () => (canPost(k) ? nav.push('newPost', topic ? { topic } : undefined) : nav.push('linkEmail'));
   return (
     <>
       <Row>
-        <View style={{ flex: 1 }}><Field placeholder="Search topics" value={q} onChangeText={setQ} /></View>
-        <Btn testID="new-post" label="New post" onPress={() => nav.push('newPost')} />
+        <View style={{ flex: 1 }}><Field testID="forum-search" placeholder="Search topics" value={q} onChangeText={setQ} /></View>
+        <Btn testID="new-post" label="New post" onPress={write} />
       </Row>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
         <Chip small label="All" on={!topic} onPress={() => setTopic(null)} />
         {TOPICS.map((x) => <Chip small key={x} label={x} on={topic === x} onPress={() => setTopic(topic === x ? null : x)} />)}
       </View>
-      <T bold>General community</T>
-      {posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text={q ? 'No posts match. Start the conversation!' : 'No posts yet — ask the first question.'} />}
+      {!q && !topic ? (
+        <>
+          <T bold>Topics</T>
+          {TOPICS.map((x) => {
+            const inTopic = recent.filter((p) => p.topic === x);
+            return <ListRow key={x} testID={'topic-' + x} title={x} sub={inTopic[0] ? (inTopic[0].title || inTopic[0].body).slice(0, 60) : 'No posts yet — start one'} right={inTopic.length ? <T sub>{inTopic.length}</T> : undefined} onPress={() => setTopic(x)} />;
+          })}
+        </>
+      ) : null}
+      <Row style={{ justifyContent: 'space-between' }}>
+        <T bold>{q ? 'Search results' : topic ?? 'General community'}</T>
+        {topic ? <Link label="All topics" onPress={() => setTopic(null)} /> : null}
+      </Row>
+      <Seg options={[['new', 'Latest'], ['top', 'Most helpful'], ['open', 'Unanswered']]} value={sort} onChange={setSort} />
+      {posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text={q ? 'No posts match. Start the conversation!' : sort === 'open' ? 'Every question has an answer. 🎉' : 'No posts yet — ask the first question.'} />}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
-        <Tile icon="🦉" label="Night Owl" sub="Parents awake now" onPress={() => nav.push('group', owl ? { id: owl.id } : { slug: 'night-owl' })} />
+        <Tile icon="🦉" label="Night Owl" sub="Live chat · parents awake now" onPress={() => (canPost(k) ? nav.push('group', owl ? { id: owl.id } : { slug: 'night-owl' }) : nav.push('linkEmail'))} />
         <Tile icon="🧺" label="Parent Pantry" onPress={() => nav.push('pantry')} />
         <Tile icon="📜" label="Guidelines" onPress={() => nav.push('guidelines')} />
         <Tile icon="📚" label="Reading room" onPress={() => nav.push('reading')} />
@@ -231,7 +287,7 @@ function Groups() {
 }
 
 /* ---------------- report ---------------- */
-function ReportSheet({ target, onClose }: { target: { kind: 'post' | 'reply' | 'message' | 'user'; id: string } | null; onClose: () => void }) {
+function ReportSheet({ target, onClose }: { target: { kind: 'post' | 'reply' | 'message' | 'user' | 'room'; id: string } | null; onClose: () => void }) {
   const k = useKobbi();
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
@@ -280,6 +336,8 @@ export function PostScreen() {
   const [report, setReport] = useState<{ kind: 'post' | 'reply' | 'user'; id: string } | null>(null);
   const [del, setDel] = useState(false);
   const [group, setGroup] = useState<string | null>(null);
+  const [replyTo, setReplyTo] = useState<Reply | null>(null);
+  const [voted, setVoted] = useState<Set<string>>(new Set());
   const id = nav.params?.id;
   const top = useIsTop();
   useEffect(() => {
@@ -292,8 +350,13 @@ export function PostScreen() {
       vdb().from('saves').select('post_id').eq('post_id', id),
     ]);
     setP((a.data as Post) ?? null);
-    setReplies((b.data ?? []) as Reply[]);
+    const reps = (b.data ?? []) as Reply[];
+    setReplies(reps);
     setSaved(!!s.data?.length);
+    if (k.user && canPost(k)) {
+      const v = await vdb().from('votes').select('kind,target').in('target', [id, ...reps.map((r) => r.id)]);
+      if (!v.error) setVoted(new Set((v.data ?? []).map((x: any) => `${x.kind}:${x.target}`)));
+    }
     if (a.data?.group_id) {
       const g = await vdb().from('groups').select('name').eq('id', a.data.group_id).single();
       setGroup(g.data?.name ?? null);
@@ -309,6 +372,51 @@ export function PostScreen() {
   if (p === undefined) return <Page><Header title="Discussion" onBack={nav.pop} /><T sub>Loading…</T></Page>;
   if (!p) return <Page><Header title="Discussion" onBack={nav.pop} /><Empty text="This post is no longer available." /></Page>;
   const mine = p.author === k.user?.id;
+  const posting = canPost(k);
+  /** "Helpful" (one per person, no downvotes). Shows the change straight away. */
+  const vote = async (kind: 'post' | 'reply', target: string) => {
+    if (!posting) return nav.push('linkEmail');
+    const key = `${kind}:${target}`;
+    const on = !voted.has(key);
+    const bump = (n?: number) => Math.max(0, (n ?? 0) + (on ? 1 : -1));
+    setVoted((x) => {
+      const y = new Set(x);
+      if (on) y.add(key);
+      else y.delete(key);
+      return y;
+    });
+    if (kind === 'post') setP((x) => (x ? { ...x, helpful: bump(x.helpful) } : x));
+    else setReplies((xs) => xs.map((r) => (r.id === target ? { ...r, helpful: bump(r.helpful) } : r)));
+    const r = on ? await vdb().from('votes').insert({ kind, target }) : await vdb().from('votes').delete().eq('kind', kind).eq('target', target);
+    if (r.error && !/duplicate/i.test(r.error.message)) {
+      if (/votes|does not exist|schema cache/i.test(r.error.message)) k.say('Helpful votes switch on after a server update.');
+      else k.fail(r.error);
+      load();
+    }
+  };
+  // threads: replies to a reply sit under it (one level, so threads stay readable on a phone)
+  const byId = new Map(replies.map((r) => [r.id, r]));
+  const rootOf = (r: Reply): Reply => {
+    let x = r;
+    for (let i = 0; i < 20 && x.parent_id && byId.get(x.parent_id); i++) x = byId.get(x.parent_id)!;
+    return x;
+  };
+  const roots = replies.filter((r) => !r.parent_id || !byId.has(r.parent_id));
+  const kids = (root: Reply) => replies.filter((r) => r !== root && rootOf(r).id === root.id);
+  const replyCard = (r: Reply, nested: boolean) => (
+    <Card key={r.id} style={{ gap: 4, marginLeft: nested ? 22 : 0, borderLeftWidth: nested ? 3 : 1, borderLeftColor: nested ? t.soft : t.border }}>
+      <T sub size={13}>{r.alias} · {fmtWhen(r.created_at)}{nested && r.parent_id && byId.get(r.parent_id) && byId.get(r.parent_id)!.parent_id ? ` · ↳ ${byId.get(r.parent_id)!.alias}` : ''}</T>
+      <T>{r.body}</T>
+      {r.hidden ? <T sub size={12}>Hidden pending moderator review.</T> : null}
+      <Row style={{ gap: 16 }}>
+        <Pressable testID={'helpful-' + r.id} onPress={() => vote('reply', r.id)} hitSlop={8}><Text style={{ color: voted.has('reply:' + r.id) ? t.text : t.sub, fontSize: 12, fontWeight: voted.has('reply:' + r.id) ? '700' : '400' }}>▲ Helpful{r.helpful ? ` · ${r.helpful}` : ''}</Text></Pressable>
+        <Pressable testID={'reply-to-' + r.id} onPress={() => (posting ? setReplyTo(r) : nav.push('linkEmail'))} hitSlop={8}><Text style={{ color: t.sub, fontSize: 12 }}>Reply</Text></Pressable>
+        {r.author !== k.user?.id ? <Pressable onPress={() => setReport({ kind: 'reply', id: r.id })} hitSlop={8}><Text style={{ color: t.sub, fontSize: 12 }}>Report</Text></Pressable> : (
+          <Pressable onPress={async () => { await vdb().from('replies').delete().eq('id', r.id); load(); }} hitSlop={8}><Text style={{ color: t.sub, fontSize: 12 }}>Delete</Text></Pressable>
+        )}
+      </Row>
+    </Card>
+  );
   return (
     <Page>
       <Header title={p.title || 'Discussion'} onBack={nav.pop} />
@@ -324,35 +432,51 @@ export function PostScreen() {
         {p.hidden ? <T sub size={12}>Hidden pending moderator review.</T> : null}
       </Card>
       <Row>
+        <Btn testID="helpful-post" small label={p.helpful ? `▲ ${p.helpful}` : '▲ Helpful'} kind={voted.has('post:' + p.id) ? 'accent' : 'soft'} style={{ flex: 1 }} onPress={() => vote('post', p.id)} />
         <Btn small label={saved ? 'Saved ✓' : 'Save'} kind="soft" style={{ flex: 1 }} onPress={async () => {
+          if (!posting) return nav.push('linkEmail');
           if (saved) await vdb().from('saves').delete().eq('post_id', p.id);
           else await vdb().from('saves').insert({ post_id: p.id });
           setSaved(!saved);
         }} />
-        {!mine ? <Btn small label="Message" kind="soft" style={{ flex: 1 }} onPress={() => openChatWith(k, nav, p.author, p.alias)} /> : null}
+        {!mine && posting ? <Btn small label="Message" kind="soft" style={{ flex: 1 }} onPress={() => openChatWith(k, nav, p.author, p.alias)} /> : null}
         {mine || k.isMod ? <Btn small label="Delete" kind="ghost" style={{ flex: 1 }} onPress={() => setDel(true)} /> : <Btn small label="Report" kind="ghost" style={{ flex: 1 }} onPress={() => setReport({ kind: 'post', id: p.id })} />}
       </Row>
-      <T bold>Replies</T>
-      {replies.map((r) => (
-        <Card key={r.id} style={{ gap: 4 }}>
-          <Row style={{ justifyContent: 'space-between' }}>
-            <T sub size={13}>{r.alias} · {fmtWhen(r.created_at)}</T>
-            {r.author !== k.user?.id ? <Pressable onPress={() => setReport({ kind: 'reply', id: r.id })} hitSlop={8}><Text style={{ color: t.sub, fontSize: 12 }}>Report</Text></Pressable> : (
-              <Pressable onPress={async () => { await vdb().from('replies').delete().eq('id', r.id); load(); }} hitSlop={8}><Text style={{ color: t.sub, fontSize: 12 }}>Delete</Text></Pressable>
-            )}
-          </Row>
-          <T>{r.body}</T>
-        </Card>
+      <T bold>Replies{replies.length ? ` · ${replies.length}` : ''}</T>
+      {roots.map((r) => (
+        <React.Fragment key={r.id}>
+          {replyCard(r, false)}
+          {kids(r).map((c) => replyCard(c, true))}
+        </React.Fragment>
       ))}
       {!replies.length ? <Empty text="No replies yet." /> : null}
-      <Field testID="reply" label="Your reply" placeholder="Write a reply… be kind, no medical diagnoses" value={text} onChangeText={setText} multiline />
-      <Btn testID="post-reply" label="Post reply" disabled={!text.trim()} onPress={async () => {
-        const alias = (await vdb().from('profiles').select('alias').eq('user_id', k.user!.id).single()).data?.alias;
-        const r = await vdb().from('replies').insert({ post_id: p.id, body: text.trim(), alias });
-        if (r.error) return k.fail(r.error);
-        setText('');
-        load();
-      }} />
+      {posting ? (
+        <>
+          {replyTo ? (
+            <Row style={{ justifyContent: 'space-between' }}>
+              <T sub size={13}>Replying to {replyTo.alias}</T>
+              <Link label="Cancel" onPress={() => setReplyTo(null)} />
+            </Row>
+          ) : null}
+          <Field testID="reply" label={replyTo ? undefined : 'Your reply'} placeholder={replyTo ? `Reply to ${replyTo.alias}…` : 'Write a reply… be kind, no medical diagnoses'} value={text} onChangeText={setText} multiline />
+          <Btn testID="post-reply" label="Post reply" disabled={!text.trim()} onPress={async () => {
+            const alias = (await vdb().from('profiles').select('alias').eq('user_id', k.user!.id).single()).data?.alias;
+            const row: Record<string, unknown> = { post_id: p.id, body: text.trim(), alias };
+            if (replyTo) row.parent_id = replyTo.id;
+            let r = await vdb().from('replies').insert(row);
+            if (r.error && replyTo && /parent_id/.test(r.error.message)) r = await vdb().from('replies').insert({ post_id: p.id, body: `@${replyTo.alias} ${text.trim()}`, alias });
+            if (r.error) return k.fail(r.error);
+            setText('');
+            setReplyTo(null);
+            load();
+          }} />
+        </>
+      ) : (
+        <Card>
+          <T sub size={13}>Add your email to reply, vote and save posts.</T>
+          <Btn small label="Add my email" onPress={() => nav.push('linkEmail')} />
+        </Card>
+      )}
       <ReportSheet target={report} onClose={() => setReport(null)} />
       <Confirm visible={del} title="Delete this post?" body="Replies are deleted too." yes="Delete" danger onNo={() => setDel(false)} onYes={async () => { await vdb().from('posts').delete().eq('id', p.id); setDel(false); nav.pop(); }} />
     </Page>
@@ -365,7 +489,7 @@ export function NewPostScreen() {
   const nav = useNav();
   const { groups, mine } = useGroups();
   const [audience, setAudience] = useState<string | null>(nav.params?.groupId ?? null);
-  const [topic, setTopic] = useState(TOPICS[0]);
+  const [topic, setTopic] = useState<string>(nav.params?.topic ?? TOPICS[0]);
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [sensitive, setSensitive] = useState(false);
@@ -380,7 +504,7 @@ export function NewPostScreen() {
       const d = JSON.parse(x);
       setTitle(d.title ?? '');
       setBody(d.body ?? '');
-      setTopic(d.topic ?? TOPICS[0]);
+      if (!nav.params?.topic) setTopic(d.topic ?? TOPICS[0]);
     });
   }, []);
   const allowed = groups.filter((g) => mine[g.id] === 'approved');
@@ -424,6 +548,151 @@ export function NewPostScreen() {
   );
 }
 
+/* ---------------- live rooms (group chat; the Night Owl room) ---------------- */
+const CHEERS: [string, string, string][] = [['☕', 'Tea', 'a cup of tea'], ['💛', 'Heart', 'a heart'], ['🙌', 'High-five', 'a high-five']];
+
+function LiveRoom({ g, owl }: { g: Group; owl?: boolean }) {
+  const k = useKobbi();
+  const t = useTheme();
+  const { alias } = useProfile();
+  const [msgs, setMsgs] = useState<RoomMsg[] | null>(null);
+  const [off, setOff] = useState(false);
+  const [online, setOnline] = useState<{ id: string; alias: string }[]>([]);
+  const [text, setText] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [cheerTo, setCheerTo] = useState<{ id: string; alias: string } | null>(null);
+  const [report, setReport] = useState<{ kind: 'room'; id: string } | null>(null);
+  const [mineDel, setMineDel] = useState<RoomMsg | null>(null);
+  const ch = useRef<any>(null);
+  const box = useRef<any>(null);
+  const me = k.user?.id;
+  const keep = (m: RoomMsg) => !m.hidden || m.author === me || k.isMod;
+  const load = async () => {
+    const r = await vdb().from('room_messages').select('*').eq('group_id', g.id).order('created_at', { ascending: false }).limit(150);
+    if (r.error) {
+      setOff(/room_messages|does not exist|schema cache/i.test(r.error.message));
+      return setMsgs([]);
+    }
+    // Night Owl keeps the last 24 hours, so every night starts fresh
+    const since = owl ? Date.now() - 24 * 3600_000 : 0;
+    setMsgs(((r.data ?? []) as RoomMsg[]).filter((m) => new Date(m.created_at).getTime() >= since).reverse());
+  };
+  useEffect(() => {
+    if (!alias || !me) return;
+    load();
+    const name = 'room-' + g.id;
+    // one live connection per room on this phone (everyone in the room shares it for "who's here")
+    for (const c of (vdb() as any).getChannels?.() ?? []) if (c.topic === 'realtime:' + name) vdb().removeChannel(c);
+    const c: any = (vdb() as any).channel(name, { config: { private: true, presence: { key: me }, broadcast: { self: false } } });
+    c.on('postgres_changes', { event: '*', schema: 'public', table: 'room_messages', filter: `group_id=eq.${g.id}` }, (p: any) => {
+      if (p.eventType === 'INSERT') setMsgs((x) => (x && !x.some((y) => y.id === p.new.id) && keep(p.new) ? [...x, p.new] : x));
+      else if (p.eventType === 'UPDATE') setMsgs((x) => x?.map((y) => (y.id === p.new.id ? { ...y, ...p.new } : y)).filter(keep) ?? x);
+      else if (p.eventType === 'DELETE') setMsgs((x) => x?.filter((y) => y.id !== p.old?.id) ?? x);
+    })
+      .on('presence', { event: 'sync' }, () => {
+        const st = c.presenceState() as Record<string, { alias?: string }[]>;
+        setOnline(Object.entries(st).map(([id, metas]) => ({ id, alias: metas?.[0]?.alias ?? 'Parent' })));
+      })
+      .on('broadcast', { event: 'changed' }, () => load()) // someone deleted a message
+      .on('broadcast', { event: 'cheer' }, ({ payload }: any) => {
+        if (payload?.to === me) k.say(`${payload.icon} ${payload.from} sent you ${payload.what}`);
+      })
+      .subscribe(async (status: string) => {
+        if (status === 'SUBSCRIBED') await c.track({ alias, at: Date.now() });
+      });
+    ch.current = c;
+    // hidden or deleted messages aren't always pushed to other phones, so re-check now and then
+    const again = setInterval(load, 45_000);
+    return () => {
+      clearInterval(again);
+      vdb().removeChannel(c);
+      ch.current = null;
+    };
+  }, [g.id, alias, me]);
+
+  const send = async (body: string, kind: 'text' | 'cheer' = 'text') => {
+    if (!alias) return;
+    setBusy(true);
+    const r = await vdb().from('room_messages').insert({ group_id: g.id, body, alias, kind }).select('*').single();
+    setBusy(false);
+    if (r.error) return k.fail(r.error);
+    setMsgs((x) => (x && !x.some((y) => y.id === r.data.id) ? [...x, r.data as RoomMsg] : x));
+    return true;
+  };
+  const cheerPerson = async (to: { id: string; alias: string }, icon: string, what: string) => {
+    setCheerTo(null);
+    await ch.current?.send({ type: 'broadcast', event: 'cheer', payload: { to: to.id, from: alias, icon, what } });
+    k.say(`${icon} Sent quietly to ${to.alias}`);
+  };
+  const others = online.filter((o) => o.id !== me);
+  return (
+    <>
+      {off ? null : <Card>
+        <T bold>{owl ? `🦉 ${online.length || 1} parent${(online.length || 1) === 1 ? '' : 's'} awake now` : `🟢 ${online.length || 1} here now`}</T>
+        {others.length ? (
+          <>
+            <T sub size={13}>Tap someone to send silent encouragement — no message needed.</T>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {others.map((o) => <Chip small key={o.id} label={`● ${o.alias}`} onPress={() => setCheerTo(o)} />)}
+            </View>
+          </>
+        ) : (
+          <T sub size={13}>{owl ? 'Nobody else is up right now. Leave a message — the next night owl will see it.' : 'Nobody else is here right now. Messages wait for them.'}</T>
+        )}
+        {owl ? (
+          <Row style={{ flexWrap: 'wrap' }}>
+            {CHEERS.map(([icon, label, what]) => (
+              <Btn key={icon} testID={'cheer-' + label} small kind="soft" label={`${icon} ${label} to all`} disabled={busy || off} onPress={() => send(`${icon} ${alias} sent ${what} to everyone awake`, 'cheer')} />
+            ))}
+          </Row>
+        ) : null}
+      </Card>}
+      {off ? (
+        <Card>
+          <T bold>Live chat is switching on</T>
+          <T sub size={13}>The chat room opens after a server update. The rest of the forum works now.</T>
+        </Card>
+      ) : (
+        <View style={{ height: 380, borderWidth: 1, borderColor: t.border, borderRadius: 18, backgroundColor: t.card, overflow: 'hidden' }}>
+          <ScrollView ref={box} testID="room-messages" nestedScrollEnabled contentContainerStyle={{ padding: 10, gap: 8 }} onContentSizeChange={() => box.current?.scrollToEnd({ animated: false })}>
+            {msgs === null ? <T sub>Loading…</T> : !msgs.length ? <T sub center>{owl ? 'Quiet so far tonight. Say hi 👋' : 'No messages yet. Say hello 👋'}</T> : msgs.map((m) => {
+              if (m.kind === 'cheer') return <Text key={m.id} style={{ color: t.sub, fontSize: 12, textAlign: 'center' }}>{m.body} · {fmtWhen(m.created_at)}</Text>;
+              const mine = m.author === me;
+              return (
+                <Pressable key={m.id} onLongPress={() => (mine ? setMineDel(m) : setReport({ kind: 'room', id: m.id }))} delayLongPress={350} style={{ alignSelf: mine ? 'flex-end' : 'flex-start', maxWidth: '84%', backgroundColor: mine ? t.ink : t.bg, borderColor: t.border, borderWidth: mine ? 0 : 1, borderRadius: 16, padding: 10 }}>
+                  {!mine ? <Text style={{ color: t.sub, fontSize: 11, fontWeight: '700', marginBottom: 2 }}>{m.alias}</Text> : null}
+                  <Text style={{ color: mine ? t.inkText : t.text }}>{m.hidden ? '⚠️ Hidden pending review · ' : ''}{m.body}</Text>
+                  <Text style={{ color: mine ? t.inkText : t.sub, fontSize: 10, marginTop: 2, opacity: 0.8 }}>{fmtWhen(m.created_at)}</Text>
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+        </View>
+      )}
+      {!off ? (
+        <Row>
+          <View style={{ flex: 1 }}><Field testID="room-input" placeholder={owl ? 'Say hi to the night owls…' : `Send to ${g.name}…`} value={text} onChangeText={setText} maxLength={500} onSubmitEditing={async () => { if (text.trim() && (await send(text.trim()))) setText(''); }} /></View>
+          <Btn testID="room-send" label="Send" disabled={!text.trim() || busy} onPress={async () => { if (await send(text.trim())) setText(''); }} />
+        </Row>
+      ) : null}
+      <T sub size={12}>{owl ? 'Be gentle — everyone’s tired. Peer support, not medical advice. Messages clear after 24 hours. ' : 'Only approved members see this room. '}Long-press a message to report it.</T>
+      <Sheet visible={!!cheerTo} title={`Encourage ${cheerTo?.alias ?? ''}`} onClose={() => setCheerTo(null)}>
+        <T sub size={13}>It pops up as a small note on their phone.</T>
+        {CHEERS.map(([icon, label, what]) => <Btn key={icon} kind="soft" label={`${icon} Send ${label.toLowerCase()}`} onPress={() => cheerTo && cheerPerson(cheerTo, icon, what)} />)}
+      </Sheet>
+      <ReportSheet target={report} onClose={() => setReport(null)} />
+      <Confirm visible={!!mineDel} title="Delete your message?" body="It's removed for everyone in the room." yes="Delete" danger onNo={() => setMineDel(null)} onYes={async () => {
+        const m = mineDel!;
+        setMineDel(null);
+        const r = await vdb().from('room_messages').delete().eq('id', m.id);
+        if (r.error) return k.fail(r.error);
+        setMsgs((x) => x?.filter((y) => y.id !== m.id) ?? x);
+        ch.current?.send({ type: 'broadcast', event: 'changed', payload: {} });
+      }} />
+    </>
+  );
+}
+
 /* ---------------- groups (incl. Night Owl) ---------------- */
 export function GroupScreen() {
   const k = useKobbi();
@@ -431,24 +700,32 @@ export function GroupScreen() {
   const [g, setG] = useState<Group | null>(null);
   const [posts, setPosts] = useState<Post[] | null>(null);
   const [status, setStatus] = useState<string | null | undefined>(undefined);
-  const [msg, setMsg] = useState('');
+  const [view, setView] = useState<'posts' | 'chat'>(nav.params?.view ?? 'posts');
   const id = nav.params?.id;
   const slug = nav.params?.slug;
+  const joining = useRef(false);
   const load = async () => {
     const a = await (id ? vdb().from('groups').select('*').eq('id', id) : vdb().from('groups').select('*').eq('slug', slug)).single();
     if (!a.data) return;
-    const gid = (a.data as Group).id;
-    const m = await vdb().from('group_members').select('status').eq('group_id', gid).eq('user_id', k.user!.id).maybeSingle();
-    setG(a.data as Group);
-    setStatus(m.data?.status ?? null);
-    setPosts(await fetchPosts(gid));
+    const grp = a.data as Group;
+    const m = await vdb().from('group_members').select('status').eq('group_id', grp.id).eq('user_id', k.user!.id).maybeSingle();
+    let st = m.data?.status ?? null;
+    // Night Owl is open to every verified parent: opening it is joining it (one tap)
+    if (!st && grp.slug === 'night-owl' && grp.kind === 'open' && canPost(k) && !joining.current) {
+      joining.current = true;
+      const j = await vdb().from('group_members').insert({ group_id: grp.id });
+      if (!j.error) st = 'approved';
+    }
+    setG(grp);
+    setStatus(st);
+    if (grp.slug !== 'night-owl') setPosts(await fetchPosts(grp.id));
   };
   const top = useIsTop();
   useEffect(() => {
     if (top) load();
   }, [id, slug, top]);
   useEffect(() => {
-    if (!g) return;
+    if (!g || g.slug === 'night-owl') return;
     const ch = vdb().channel('grp-' + g.id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts', filter: `group_id=eq.${g.id}` }, () => load()).subscribe();
     return () => {
       vdb().removeChannel(ch);
@@ -458,44 +735,29 @@ export function GroupScreen() {
   const owl = g.slug === 'night-owl';
   return (
     <Page>
-      <Header title={g.name} onBack={nav.pop} sub={<T sub>{g.description}</T>} />
+      <Header title={owl ? '🦉 Night Owl' : g.name} onBack={nav.pop} sub={<T sub>{owl ? 'Live chat with parents awake right now' : g.description}</T>} />
       <VillageGate>
         {status !== 'approved' ? (
           <Card>
             <T bold>{status === 'pending' ? 'Request pending' : g.kind === 'open' ? 'Join to read and post' : 'Restricted group'}</T>
             <T sub>{g.kind === 'approval' ? 'A moderator approves each request. Being a family admin doesn’t grant access.' : 'Anyone with a verified account can join.'}</T>
-            {status !== 'pending' ? <Btn label={g.kind === 'open' ? 'Join' : 'Request access'} onPress={async () => { await vdb().from('group_members').insert({ group_id: g.id }); load(); }} /> : null}
+            {status !== 'pending' ? <Btn label={g.kind === 'open' ? 'Join' : 'Request access'} onPress={async () => {
+              const r = await vdb().from('group_members').insert({ group_id: g.id });
+              if (r.error) k.fail(r.error);
+              load();
+            }} /> : null}
           </Card>
         ) : owl ? (
-          <>
-            <T sub size={13}>Short messages from parents awake right now. Be gentle — everyone's tired.</T>
-            <Row style={{ flexWrap: 'wrap' }}>
-              {[['☕', 'Sending a cup of tea to everyone up right now'], ['💛', 'Sending a heart to the night shift'], ['🙌', 'High-five, night owls — you’ve got this']].map(([icon, text]) => (
-                <Btn key={icon} small kind="soft" label={`${icon} Send`} onPress={async () => {
-                  const alias = (await vdb().from('profiles').select('alias').eq('user_id', k.user!.id).single()).data?.alias;
-                  const r = await vdb().from('posts').insert({ group_id: g.id, body: `${icon} ${text}`, alias });
-                  if (r.error) return k.fail(r.error);
-                  k.say('Sent');
-                  load();
-                }} />
-              ))}
-            </Row>
-            <Row>
-              <View style={{ flex: 1 }}><Field placeholder="Say hi to the night owls…" value={msg} onChangeText={setMsg} maxLength={500} /></View>
-              <Btn label="Send" disabled={!msg.trim()} onPress={async () => {
-                const alias = (await vdb().from('profiles').select('alias').eq('user_id', k.user!.id).single()).data?.alias;
-                const r = await vdb().from('posts').insert({ group_id: g.id, body: msg.trim(), alias });
-                if (r.error) return k.fail(r.error);
-                setMsg('');
-                load();
-              }} />
-            </Row>
-            {(posts ?? []).map((p) => <ListRow key={p.id} title={p.body} sub={`${p.alias} · ${fmtWhen(p.created_at)}`} onPress={() => nav.push('post', { id: p.id })} />)}
-          </>
+          <LiveRoom g={g} owl />
         ) : (
           <>
-            <Btn label="New post in this group" onPress={() => nav.push('newPost', { groupId: g.id })} />
-            {posts?.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="No posts yet." />}
+            <Seg options={[['posts', 'Posts'], ['chat', 'Live chat']]} value={view} onChange={setView} />
+            {view === 'chat' ? <LiveRoom g={g} /> : (
+              <>
+                <Btn label="New post in this group" onPress={() => nav.push('newPost', { groupId: g.id })} />
+                {posts?.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="No posts yet." />}
+              </>
+            )}
           </>
         )}
       </VillageGate>
@@ -600,6 +862,7 @@ export function BlockedScreen() {
 
 export function SavedScreen() {
   const nav = useNav();
+  const { saved, toggle } = useSavedGuides();
   const [posts, setPosts] = useState<Post[] | null>(null);
   useEffect(() => {
     vdb().from('saves').select('post_id, posts(*)').then((r) => setPosts(((r.data ?? []) as any[]).map((x) => x.posts).filter(Boolean)));
@@ -608,6 +871,8 @@ export function SavedScreen() {
     <Page>
       <Header title="Saved for later" onBack={nav.pop} />
       {posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="Save a post to find it here." />}
+      {saved.length ? <T bold>Saved guides</T> : null}
+      {GUIDES.filter((g) => saved.includes(g.title)).map((g) => <ListRow key={g.title} title={g.title} sub={`Guide · ${g.src}`} onPress={() => Linking.openURL(g.url)} right={<Pressable hitSlop={10} onPress={() => toggle(g.title)}><Text style={{ fontSize: 18 }}>🔖</Text></Pressable>} />)}
     </Page>
   );
 }
@@ -619,25 +884,61 @@ const GUIDES = [
   { cat: 'New parents', title: 'Postnatal depression and mental wellness', src: 'KK Women’s and Children’s Hospital', url: 'https://www.kkh.com.sg/symptoms-treatments/postnatal-depression-mental-wellness' },
   { cat: 'New parents', title: 'Talk to someone any time — national mindline 1771', src: 'Ministry of Health, Singapore', url: 'https://www.mindline.sg' },
 ];
+const SAVED_GUIDES = 'kobbi:saved-guides:v1';
+function useSavedGuides() {
+  const [saved, setSaved] = useState<string[]>([]);
+  useEffect(() => {
+    AsyncStorage.getItem(SAVED_GUIDES).then((x) => setSaved(x ? JSON.parse(x) : []));
+  }, []);
+  const toggle = (title: string) =>
+    setSaved((cur) => {
+      const next = cur.includes(title) ? cur.filter((x) => x !== title) : [...cur, title];
+      AsyncStorage.setItem(SAVED_GUIDES, JSON.stringify(next));
+      return next;
+    });
+  return { saved, toggle };
+}
+
 export function ReadingScreen() {
+  const k = useKobbi();
   const nav = useNav();
   const [cat, setCat] = useState<'All' | 'New parents' | 'Sleep' | 'Feeding'>('All');
   const [top, setTop] = useState<Post[]>([]);
+  const [q, setQ] = useState('');
+  const [found, setFound] = useState<Post[] | null>(null);
+  const { saved, toggle } = useSavedGuides();
   useEffect(() => {
-    vdb().from('posts').select('*').is('group_id', null).order('replies', { ascending: false }).limit(5).then((r) => setTop((r.data ?? []) as Post[]));
+    vdb().from('posts').select('*').is('group_id', null).order('replies', { ascending: false }).limit(8).then((r) => setTop((r.data ?? []) as Post[]));
   }, []);
+  useEffect(() => {
+    if (!q.trim()) return setFound(null);
+    const t = setTimeout(async () => setFound(await fetchPosts(null, q)), 350);
+    return () => clearTimeout(t);
+  }, [q]);
+  const inCat = (p: Post) => cat === 'All' || p.topic === cat;
   return (
     <Page>
       <Header title="Reading room" onBack={nav.pop} />
+      <Field testID="reading-search" placeholder="Search posts" value={q} onChangeText={setQ} />
+      {found ? (
+        <>
+          <T bold>Search results</T>
+          {found.length ? found.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="Nothing yet — ask the community below." />}
+        </>
+      ) : null}
       <Seg options={[['All', 'All'], ['New parents', 'New parents'], ['Sleep', 'Sleep'], ['Feeding', 'Feeding']]} value={cat} onChange={setCat} />
       <T bold>From the community</T>
-      {top.filter((p) => cat === 'All' || p.topic === cat || (cat === 'New parents' && p.topic === 'New parents')).map((p) => <ListRow key={p.id} title={p.title || p.body.slice(0, 50)} sub={`Discussion · ${p.replies} replies`} onPress={() => nav.push('post', { id: p.id })} />)}
-      {!top.length ? <Empty text="Popular discussions appear here." /> : null}
-      <T bold>From reviewed sources</T>
-      {GUIDES.filter((g) => cat === 'All' || g.cat === cat).map((g) => <ListRow key={g.title} title={g.title} sub={`Guide · ${g.src}`} onPress={() => Linking.openURL(g.url)} />)}
+      {top.filter(inCat).map((p) => <ListRow key={p.id} title={p.title || p.body.slice(0, 50)} sub={`Discussion · ${p.replies} repl${p.replies === 1 ? 'y' : 'ies'}${p.helpful ? ` · ▲ ${p.helpful}` : ''}`} onPress={() => nav.push('post', { id: p.id })} />)}
+      {!top.filter(inCat).length ? <Empty text="Popular discussions appear here." /> : null}
+      <T bold>From the editorial team</T>
+      {GUIDES.filter((g) => cat === 'All' || g.cat === cat).map((g) => (
+        <ListRow key={g.title} title={g.title} sub={`Guide · ${g.src}`} onPress={() => Linking.openURL(g.url)} right={
+          <Pressable hitSlop={10} onPress={() => toggle(g.title)}><Text style={{ fontSize: 18 }}>{saved.includes(g.title) ? '🔖' : '📑'}</Text></Pressable>
+        } />
+      ))}
       <Row>
         <Btn label="Saved for later" kind="ghost" style={{ flex: 1 }} onPress={() => nav.push('savedPosts')} />
-        <Btn label="Ask the community" style={{ flex: 1 }} onPress={() => nav.push('newPost')} />
+        <Btn label="Ask the community" style={{ flex: 1 }} onPress={() => nav.push(canPost(k) ? 'newPost' : 'linkEmail')} />
       </Row>
       <T sub size={12}>No AI answers are posted. Peer stories are separate from reviewed guides.</T>
     </Page>
@@ -726,7 +1027,7 @@ export function ModScreen() {
   }, []);
   if (!k.isMod) return <Page><Header title="Moderation" onBack={nav.pop} /><Empty text="Moderators only." /></Page>;
   const act = async (r: any, hide: boolean) => {
-    const table = r.kind === 'post' ? 'posts' : r.kind === 'reply' ? 'replies' : r.kind === 'message' ? 'messages' : null;
+    const table = r.kind === 'post' ? 'posts' : r.kind === 'reply' ? 'replies' : r.kind === 'message' ? 'messages' : r.kind === 'room' ? 'room_messages' : null;
     if (table) await vdb().from(table).update({ hidden: hide }).eq('id', r.target);
     await vdb().from('reports').update({ status: hide ? 'actioned' : 'dismissed' }).eq('kind', r.kind).eq('target', r.target);
     load();
@@ -747,7 +1048,7 @@ export function ModScreen() {
       <T bold>Open reports</T>
       {reports.map((r) => (
         <Card key={r.id}>
-          <T bold>{r.kind} · {r.reason}</T>
+          <T bold>{r.kind === 'room' ? 'live chat message' : r.kind} · {r.reason}</T>
           {r.note ? <T sub>{r.note}</T> : null}
           <T sub size={12}>{fmtWhen(r.created_at)}</T>
           <Row>

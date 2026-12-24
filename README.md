@@ -92,3 +92,8 @@ Built and live; each part switches on once its keys are added. Until then the bu
 3. Keys → new key with Sign in with Apple → download the .p8.
 4. Supabase → Providers → **Apple** → Client IDs: your bundle id, the Services ID, and `host.exp.Exponent` (for Expo Go);
    Secret: generate from the .p8 (Supabase docs link on that page) → Enable. The secret expires every 6 months.
+
+## Forum & Night Owl live chat (v2.2.0)
+- Forum: topics, search, Latest / Most helpful / Unanswered, threaded replies, Helpful votes. Guests can read; posting needs an account.
+- Night Owl and approved groups have a live chat room. Night Owl messages clear after 24 hours.
+- **Needs `supabase/migration_005_forum_live.sql` run once in Supabase.** Until then: Helpful votes and live chat say they are switching on, and a reply to a reply is posted as a normal reply starting with @alias.
