@@ -87,6 +87,8 @@ interface Api extends State {
   isAdmin: boolean;
   onDuty: Member | undefined;
   // auth
+  passwordAuth(email: string, password: string, signup: boolean, name: string): Promise<'verify' | 'done' | undefined>;
+  recoverPassword(email: string, code: string, password: string): Promise<void>;
   sendCode(email: string, mode: 'signup' | 'login'): Promise<boolean>;
   verifyCode(email: string, code: string, mode: 'signup' | 'login' | 'link'): Promise<boolean>;
   linkEmail(email: string): Promise<boolean>;
@@ -538,6 +540,30 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       addEvent,
       updateEvent,
 
+      async passwordAuth(email, password, signup, name) {
+        return run(async () => {
+          const credentials = { email: email.trim().toLowerCase(), password };
+          const result = signup
+            ? await sb!.auth.signUp({ ...credentials, options: { data: { full_name: name.trim() }, emailRedirectTo: redirectTo() } })
+            : await sb!.auth.signInWithPassword(credentials);
+          if (result.error) throw result.error;
+          if (!result.data.session) return 'verify' as const;
+          await afterAuth();
+          return 'done' as const;
+        });
+      },
+      async recoverPassword(email, code, password) {
+        await run(async () => {
+          const verified = await sb!.auth.verifyOtp({ email: email.trim().toLowerCase(), token: code.trim(), type: 'email' });
+          if (verified.error) throw verified.error;
+          const updated = await sb!.auth.updateUser({ password });
+          if (updated.error) {
+            await sb!.auth.signOut({ scope: 'local' });
+            throw updated.error;
+          }
+          await afterAuth();
+        });
+      },
       async sendCode(email, mode) {
         return !!(await run(async () => {
           const r = await sb!.auth.signInWithOtp({ email: email.trim().toLowerCase(), options: { shouldCreateUser: mode === 'signup', emailRedirectTo: redirectTo() } });

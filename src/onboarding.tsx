@@ -6,7 +6,7 @@ import { cloud, useKobbi } from './store';
 import { useNav, Page } from './nav';
 import { Btn, Card, Chip, DateTimeSheet, Field, Link, ListRow, MonthGrid, Row, Seg, Sheet, T, fmtDate, useTheme } from './ui';
 import { AVATAR_COLORS, LABELS } from './theme';
-import { Action, Entry, styles as entry } from './entry';
+import { Action, Entry, Input, styles as entry } from './entry';
 import { ART } from './avatar';
 import { savePhoto } from './photos';
 import { DEV_MODE } from './config';
@@ -84,10 +84,10 @@ function SocialButtons({ link, onDone, blocked }: { blocked?: boolean; link?: bo
             buttonStyle={AppleAuthentication.AppleAuthenticationButtonStyle.BLACK}
             cornerRadius={13} style={{ width: '100%', height: 44 }}
             onPress={() => !busy && go('apple')} />
-        ) : <Action secondary label="Apple" testID="apple-signin" disabled={blocked || !!busy} onPress={() => go('apple')} />}
+        ) : <Action secondary label="● Apple" testID="apple-signin" disabled={blocked || !!busy} onPress={() => go('apple')} />}
       </View>
       <View style={{ flex: 1 }}>
-        <Action secondary label="Google" testID="google-signin" disabled={blocked || !!busy} onPress={() => go('google')} />
+        <Action secondary label="G Google" testID="google-signin" disabled={blocked || !!busy} onPress={() => go('google')} />
       </View>
     </>
   );
@@ -117,6 +117,11 @@ export function Onboarding() {
   const signedIn = !!k.user;
   const [step, setStep] = useState<Step>(signedIn ? 'family' : 'welcome');
   const [showDev, setShowDev] = useState(false);
+  const [password,setPassword] = useState('');
+  const [confirm,setConfirm] = useState('');
+  const [reset,setReset] = useState<'email' | 'code' | null>(null);
+  const [token,setToken] = useState('');
+  const clear = () => { setPassword(''); setConfirm(''); setToken(''); setReset(null); };
   const [agreed, setAgreed] = useState(false);
   const [devBusy, setDevBusy] = useState(false);
   const [mode, setMode] = useState<'signup' | 'login'>('signup');
@@ -138,14 +143,14 @@ export function Onboarding() {
 
   if (step === 'welcome')
     return (
-      <Entry>
+      <Entry more={() => setShowDev(!showDev)}>
         <Text accessibilityRole="header" style={entry.headline}>{'Every little moment,\ntogether.'}</Text>
         <Text style={entry.caption}>A shared space for your growing family.</Text>
+        <View style={{gap:9}}>
         <Action testID="get-started" label="Create account" onPress={() => { setMode('signup'); setStep('account'); }} />
         <Action secondary label="Log in" onPress={() => { setMode('login'); setStep('account'); }} />
-        {DEV_MODE && <Pressable accessibilityRole="button" onPress={() => setShowDev(!showDev)}>
-          <Text style={entry.link}>{showDev ? 'Hide developer access' : 'Developer access'}</Text>
-        </Pressable>}
+        </View>
+        {showDev && cloud && <Action secondary label="Try first as a guest" onPress={() => k.continueAsGuest()} />}
         {DEV_MODE && showDev ? (
           <Card>
             <T bold>🛠 Developer access</T>
@@ -159,53 +164,94 @@ export function Onboarding() {
 
   if (step === 'account') {
     const signup = mode === 'signup';
+    const validEmail = /^\S+@\S+\.\S+$/.test(email.trim());
+    const submit = async () => {
+      if (!validEmail) return k.say('Enter a valid email address.');
+      if (signup && !name.trim()) return k.say('Enter your name.');
+      if (signup && !agreed) return k.say('Please review and accept the terms.');
+      if (!password || (signup && password.length < 8)) return k.say(signup ? 'Use at least 8 characters.' : 'Enter your password.');
+      if (signup && password !== confirm) return k.say('Passwords do not match.');
+      setBusy(true);
+      try {
+        const result = await k.passwordAuth(email, password, signup, name);
+        if (result) clear();
+        if (result === 'verify') setStep('verify');
+      } finally { setBusy(false); }
+    };
+    const requestCode = async (recover: boolean) => {
+      if (!validEmail) return k.say('Enter a valid email address.');
+      setBusy(true);
+      try {
+        if (await k.sendCode(email, 'login')) {
+          if (recover) setReset('code');
+          else { clear(); setStep('verify'); }
+        }
+      } finally { setBusy(false); }
+    };
+    const legal = <>
+      <Text accessibilityRole="link" style={entry.legal} onPress={() => Linking.openURL(TERMS_URL)}>Terms of Use</Text>
+      <Text style={entry.small}>{signup ? 'and' : '·'}</Text>
+      <Text accessibilityRole="link" style={entry.legal} onPress={() => Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
+    </>;
+    const emailInput = <Input label="Email address" testID="email" placeholder="you@example.com" value={email}
+      editable={!busy} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />;
     return (
-      <Entry back={() => setStep('welcome')}>
+      <Entry back={() => { if (!busy) { clear(); setStep('welcome'); } }}>
         <Text accessibilityRole="header" style={entry.title}>{signup ? 'Create your account' : 'Welcome back!'}</Text>
         <Text style={entry.body}>{signup ? 'One personal account for every caregiver.' : 'Log in to your family’s care space.'}</Text>
-        {signup && <>
-          <Text style={entry.body}>Full name</Text>
-          <TextInput accessibilityLabel="Full name" style={entry.field} placeholder="Your name" placeholderTextColor="#78717f"
-            autoComplete="name" value={name} onChangeText={setName} />
-        </>}
-        <Text style={entry.body}>Email address</Text>
-        <TextInput testID="email" accessibilityLabel="Email address" style={entry.field} placeholder="you@example.com"
-          placeholderTextColor="#78717f" value={email} editable={!busy} onChangeText={setEmail}
-          keyboardType="email-address" autoCapitalize="none" autoComplete="email" />
-        <Text style={entry.body}>We’ll email you a 6-digit code to continue.</Text>
-        <View style={entry.row}>
-          {signup && <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: agreed }}
-            accessibilityLabel="I agree to the Terms of Use and Privacy Policy" hitSlop={6} onPress={() => setAgreed(!agreed)}>
-            <Text style={entry.body}>{agreed ? '☑' : '☐'} I agree to the</Text>
-          </Pressable>}
-          <Text accessibilityRole="link" style={entry.link} onPress={() => Linking.openURL(TERMS_URL)}>Terms of Use</Text>
-          <Text style={entry.body}>{signup ? 'and' : '·'}</Text>
-          <Text accessibilityRole="link" style={entry.link} onPress={() => Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
+        <View style={{gap:10}}>
+          {signup && <Input label="Full name" placeholder="Your name" autoComplete="name" value={name} onChangeText={setName} />}
+          {emailInput}
+          <Input label="Password" placeholder={signup ? 'At least 8 characters' : 'Enter password'} secureTextEntry
+            autoComplete={signup ? 'new-password' : 'current-password'} value={password} onChangeText={setPassword} />
+          {signup ? <>
+            <Input label="Confirm password" placeholder="Re-enter password" secureTextEntry autoComplete="new-password"
+              value={confirm} onChangeText={setConfirm} />
+            <View style={[entry.row,{justifyContent:'flex-start',gap:3,minHeight:19,flexWrap:'wrap'}]}>
+              <Pressable accessibilityRole="checkbox" accessibilityState={{checked:agreed}} onPress={()=>setAgreed(!agreed)}
+                style={[entry.row,{gap:5,paddingLeft:4}]} hitSlop={4}>
+                <Text style={{fontSize:15,color:'#655770'}}>{agreed?'☑':'☐'}</Text>
+                <Text style={entry.small}>I agree to the</Text>
+              </Pressable>
+              {legal}<Text style={entry.small}>.</Text>
+            </View>
+          </> : <Text accessibilityRole="button" style={[entry.link,{alignSelf:'flex-end',lineHeight:14}]}
+            onPress={()=>{if(!busy){clear();setReset('email');}}}>Forgot password?</Text>}
+          <Action testID="password-auth" label={busy ? 'Please wait…' : signup ? 'Create account' : 'Log in'} disabled={busy} onPress={submit} />
+          {cloud && <>
+            <View style={entry.row}><View style={entry.rule}/><Text style={[entry.label,{fontWeight:'400'}]}>or continue with</Text><View style={entry.rule}/></View>
+            <View style={entry.row}><SocialButtons blocked={busy || (signup && !agreed)} /></View>
+          </>}
+          <View style={[entry.row,{gap:3}]}>
+            <Text style={{fontSize:12,color:'#30283d'}}>{signup ? 'Already have an account?' : 'New to KOBBI?'}</Text>
+            <Pressable accessibilityRole="button" disabled={busy} onPress={() => {clear();setMode(signup ? 'login' : 'signup');}}>
+              <Text style={[entry.link,{lineHeight:14}]}>{signup ? 'Log in' : 'Create account'}</Text>
+            </Pressable>
+          </View>
+          {!signup && <View style={[entry.row,{gap:4}]}>{legal}</View>}
         </View>
-        <Action testID="send-code" label={busy ? 'Sending…' : 'Send email code'}
-          disabled={busy || (signup && (!agreed || !name.trim())) || !/^\S+@\S+\.\S+$/.test(email.trim())}
-          onPress={async () => {
-            setBusy(true);
-            try {
-              if (await k.sendCode(email, mode)) setStep('verify');
-            } finally {
-              setBusy(false);
-            }
-          }}
-        />
-        {cloud && <>
-          <Text style={[entry.body, { textAlign: 'center' }]}>or continue with</Text>
-          <View style={entry.row}><SocialButtons blocked={busy || (signup && !agreed)} /></View>
-        </>}
-        <View style={entry.row}>
-          <Text style={entry.body}>{signup ? 'Already have an account?' : 'New to KOBBI?'}</Text>
-          <Pressable accessibilityRole="button" disabled={busy} onPress={() => setMode(signup ? 'login' : 'signup')}>
-            <Text style={entry.link}>{signup ? 'Log in' : 'Create account'}</Text>
-          </Pressable>
-        </View>
-        {cloud && <Pressable accessibilityRole="button" disabled={busy} onPress={() => k.continueAsGuest()}>
-          <Text style={entry.link}>Try first as a guest</Text>
-        </Pressable>}
+        {reset && <View style={{position:'absolute',top:-161,left:0,right:0,bottom:0,backgroundColor:'#30283d90',justifyContent:'center',padding:14}}>
+          <View style={{backgroundColor:'#fcfaff',padding:16,borderRadius:20,gap:10}}>
+            <View style={[entry.row,{justifyContent:'space-between'}]}>
+              <Text style={[entry.title,{fontSize:18}]}>Reset password</Text>
+              <Pressable accessibilityLabel="Close" accessibilityRole="button" disabled={busy} onPress={clear}>
+                <Text style={{fontSize:20,paddingHorizontal:9,backgroundColor:'#eee5f6',borderRadius:8}}>×</Text>
+              </Pressable>
+            </View>
+            {reset === 'email' ? <>
+              <Input label="Email" value={email} editable={!busy} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
+              <Action label="Send reset code" disabled={busy} onPress={()=>requestCode(true)} />
+              <Action secondary testID="send-code" label="Log in with email code" disabled={busy} onPress={()=>requestCode(false)} />
+            </> : <>
+              <Input label="Code from your email" value={token} onChangeText={setToken} keyboardType="number-pad" autoComplete="one-time-code" />
+              <Input label="New password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
+              <Action label="Reset password" disabled={busy || token.length < 6 || password.length < 8} onPress={async()=>{
+                setBusy(true);
+                try { await k.recoverPassword(email,token,password); } finally { setBusy(false); }
+              }} />
+            </>}
+          </View>
+        </View>}
       </Entry>
     );
   }
