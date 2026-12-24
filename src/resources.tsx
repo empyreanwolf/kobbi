@@ -4,7 +4,7 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { Page, useIsTop, useNav } from './nav';
 import { Btn, Card, Chip, Empty, Field, Header, Row, T } from './ui';
 import { useKobbi } from './store';
-import { findGuides, topics } from './guides';
+import { findGuides, topics, NEW_GUIDES } from './guides';
 
 const SAVED_GUIDES = 'kobbi:saved-guides:v1';
 
@@ -50,9 +50,10 @@ export function ResourcesScreen() {
   const { saved, toggle, ready } = useSavedGuides();
   const [query, setQuery] = useState('');
   const [topic, setTopic] = useState('');
+  const [recent, setRecent] = useState(false);
   const [savedOnly, setSavedOnly] = useState(false);
   const [limit, setLimit] = useState(8);
-  const results = findGuides(query, topic, savedOnly, saved);
+  const results = findGuides(query, topic, savedOnly, saved).filter((guide) => !recent || NEW_GUIDES.includes(guide));
   const open = (url: string) => Linking.openURL(url).catch(() =>
     k.say(url.startsWith('tel:') ? 'Please dial ' + url.slice(4) : 'Couldn’t open the guide. Check your connection.')
   );
@@ -60,6 +61,7 @@ export function ResourcesScreen() {
     setQuery('');
     setTopic('');
     setSavedOnly(false);
+    setRecent(false);
     setLimit(8);
   }
   return (
@@ -78,10 +80,15 @@ export function ResourcesScreen() {
         placeholder="Try jaundice, formula or paternity leave"
         onChangeText={(text) => { setQuery(text); setLimit(8); }} />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-        <Chip small label="All" on={!topic && !savedOnly} onPress={reset} />
+        <Chip small label="All" on={!topic && !savedOnly && !recent} onPress={reset} />
+        <Chip small label={`New (${NEW_GUIDES.length})`} on={recent} onPress={() => {
+          reset();
+          setRecent(!recent);
+        }} />
         <Chip small label={`Saved (${saved.length})`} on={savedOnly} onPress={() => {
           setTopic('');
           setQuery('');
+          setRecent(false);
           setSavedOnly(!savedOnly);
           setLimit(8);
         }} />
@@ -108,7 +115,7 @@ export function ResourcesScreen() {
             <T bold>{guide.title}</T>
             <T size={14}>{guide.detail}</T>
             <Row style={{ flexWrap: 'wrap' }}>
-              <Btn small label="Read guide ↗" onPress={() => open(guide.url)} />
+              <Btn small label={guide.url.includes('.pdf') ? 'Open PDF ↗' : 'Open resource ↗'} onPress={() => open(guide.url)} />
               <Btn small disabled={!ready} kind={kept ? 'soft' : 'ghost'} label={kept ? 'Remove from saved' : 'Save'} onPress={() => toggle(guide.title)} />
             </Row>
           </Card>
