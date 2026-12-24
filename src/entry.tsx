@@ -38,13 +38,20 @@ function Family({ compact }: { compact: boolean }) {
 type EntryProps = { back?: () => void; more?: () => void; children: React.ReactNode };
 export function Entry({ back, more, children }: EntryProps) {
   const { width, height } = useWindowDimensions();
+  React.useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const css = document.createElement('style');
+    css.textContent = '#kobbi-entry { scrollbar-width: thin; }';
+    document.head.appendChild(css);
+    return () => { css.remove(); };
+  }, []);
   const desktop = Platform.OS === 'web' && width > 480 && height >= 720;
   return (
     <View style={[{flex: 1}, desktop && styles.canvas]}>
       <View style={desktop ? styles.frame : {flex: 1}}>
         {desktop && <View accessible={false} aria-hidden style={styles.status}>
           <Text style={styles.statusText}>9:41</Text>
-          <Text style={styles.statusText}><Text style={{fontSize: 9}}>Synced</Text>  ▂▅▇  92%</Text>
+          <Text style={styles.statusText}><Text style={{fontSize: 9}}>Synced</Text> ▂▅▇  92%</Text>
         </View>}
         <View style={[{flex: 1, backgroundColor: '#e8def6'}, !back && Platform.OS === 'web' && styles.gradient]}>
           {!back && Platform.OS !== 'web' && <View pointerEvents="none" style={StyleSheet.absoluteFill}>
@@ -55,7 +62,7 @@ export function Entry({ back, more, children }: EntryProps) {
               <Rect width="100%" height="100%" fill="url(#welcome)" />
             </Svg>
           </View>}
-          <ScrollView keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
+          <ScrollView nativeID="kobbi-entry" keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets
             contentContainerStyle={back ? {flexGrow: 1, paddingTop: 12} : styles.center}>
             {back && <Pressable accessibilityRole="button" accessibilityLabel="Back" hitSlop={8} onPress={back}
               style={{ position:'absolute', top:8, left:12, width:22, zIndex:1 }}>
@@ -87,7 +94,7 @@ type ActionProps = { label: string; onPress: () => void; disabled?: boolean; sec
 export function Action({ label, onPress, disabled, secondary, testID }: ActionProps) {
   return (
     <Pressable accessibilityRole="button" testID={testID} disabled={disabled} onPress={onPress}
-      style={({ pressed }) => [styles.action, secondary && styles.secondary, { opacity: disabled ? 0.75 : pressed ? 0.8 : 1 }]}>
+      style={({ pressed }) => [styles.action, secondary && styles.secondary, { opacity: pressed && !disabled ? 0.8 : 1 }]}>
       <Text style={{ fontWeight: '700', fontSize: 13, color: secondary ? purple : 'white' }}>{label}</Text>
     </Pressable>
   );
@@ -96,12 +103,12 @@ export function Action({ label, onPress, disabled, secondary, testID }: ActionPr
 
 export const styles = StyleSheet.create({
   canvas: { alignItems:'center', justifyContent:'center', backgroundColor:'#ede7f4',
-    backgroundImage:'radial-gradient(at 10% 5%, #f9f6ff, #ede7f4 55%, #e5daef)' },
+    ...Platform.select({web:{backgroundImage:'radial-gradient(at 10% 5%, #f9f6ff, #ede7f4 55%, #e5daef)'} as object}) },
   frame: { width:405, height:720, backgroundColor:'#fcfaff', borderColor:'#cdbdde', borderWidth:1,
     boxShadow:'0px 25px 70px rgba(52,39,70,0.2)' },
   status: {height:27, paddingHorizontal:18, flexDirection:'row',alignItems:'center',justifyContent:'space-between'},
   statusText: { fontSize:11, fontWeight:'700', color:'#332845' },
-  gradient: { backgroundColor:'#e5d9f5', backgroundImage:'linear-gradient(160deg, #e5d9f5, #f9f5fc)' },
+  gradient: { backgroundColor:'#e5d9f5', ...Platform.select({web:{backgroundImage:'linear-gradient(160deg, #e5d9f5, #f9f5fc)'} as object}) },
   center: {flexGrow:1, justifyContent:'center', padding:24},
   brand: {fontWeight:'900',letterSpacing:2,fontSize:31,lineHeight:37,color:purple,textAlign:'center'},
   panel: {flexGrow:1, backgroundColor:'white',borderTopLeftRadius:28,borderTopRightRadius:28,padding:20,paddingBottom:24},

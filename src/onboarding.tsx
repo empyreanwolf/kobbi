@@ -150,6 +150,7 @@ export function Onboarding() {
         <Action testID="get-started" label="Create account" onPress={() => { setMode('signup'); setStep('account'); }} />
         <Action secondary label="Log in" onPress={() => { setMode('login'); setStep('account'); }} />
         </View>
+        {showDev && cloud && <Action secondary label="Log in with email code" onPress={()=>{ setMode('login'); setStep('account'); }} />}
         {showDev && cloud && <Action secondary label="Try first as a guest" onPress={() => k.continueAsGuest()} />}
         {DEV_MODE && showDev ? (
           <Card>
@@ -189,9 +190,9 @@ export function Onboarding() {
       } finally { setBusy(false); }
     };
     const legal = <>
-      <Text accessibilityRole="link" style={entry.legal} onPress={() => Linking.openURL(TERMS_URL)}>Terms of Use</Text>
+      <Text accessibilityRole="link" style={[entry.legal,!signup && {fontWeight:'500'}]} onPress={() => Linking.openURL(TERMS_URL)}>Terms of Use</Text>
       <Text style={entry.small}>{signup ? 'and' : '·'}</Text>
-      <Text accessibilityRole="link" style={entry.legal} onPress={() => Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
+      <Text accessibilityRole="link" style={[entry.legal,!signup && {fontWeight:'500'}]} onPress={() => Linking.openURL(PRIVACY_URL)}>Privacy Policy</Text>
     </>;
     const emailInput = <Input label="Email address" testID="email" placeholder="you@example.com" value={email}
       editable={!busy} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" autoComplete="email" />;
@@ -210,13 +211,14 @@ export function Onboarding() {
             <View style={[entry.row,{justifyContent:'flex-start',gap:3,minHeight:19,flexWrap:'wrap'}]}>
               <Pressable accessibilityRole="checkbox" accessibilityState={{checked:agreed}} onPress={()=>setAgreed(!agreed)}
                 style={[entry.row,{gap:5,paddingLeft:4}]} hitSlop={4}>
-                <Text style={{fontSize:15,color:'#655770'}}>{agreed?'☑':'☐'}</Text>
+                <Text style={{width:13,height:13,borderRadius:2,borderWidth:1,borderColor:'#777',fontSize:11,lineHeight:11,textAlign:'center',color:'#655770'}}>{agreed?'✓':''}</Text>
                 <Text style={entry.small}>I agree to the</Text>
               </Pressable>
               {legal}<Text style={entry.small}>.</Text>
             </View>
           </> : <Text accessibilityRole="button" style={[entry.link,{alignSelf:'flex-end',lineHeight:14}]}
             onPress={()=>{if(!busy){clear();setReset('email');}}}>Forgot password?</Text>}
+          {!signup && !password && validEmail && !showDev && <Text accessibilityRole="button" style={entry.link} onPress={()=>{if(!busy) requestCode(false);}}>Log in with email code</Text>}
           <Action testID="password-auth" label={busy ? 'Please wait…' : signup ? 'Create account' : 'Log in'} disabled={busy} onPress={submit} />
           {cloud && <>
             <View style={entry.row}><View style={entry.rule}/><Text style={[entry.label,{fontWeight:'400'}]}>or continue with</Text><View style={entry.rule}/></View>
@@ -229,19 +231,20 @@ export function Onboarding() {
             </Pressable>
           </View>
           {!signup && <View style={[entry.row,{gap:4}]}>{legal}</View>}
+          {!signup && showDev && <Action secondary testID="send-code" label="Log in with email code" disabled={busy} onPress={()=>requestCode(false)} />}
         </View>
-        {reset && <View style={{position:'absolute',top:-161,left:0,right:0,bottom:0,backgroundColor:'#30283d90',justifyContent:'center',padding:14}}>
+        {reset && <View style={{position:'absolute',top:-161,left:0,right:0,bottom:0,backgroundColor:'#30283d90',justifyContent:'center',padding:14,paddingBottom:41}}>
           <View style={{backgroundColor:'#fcfaff',padding:16,borderRadius:20,gap:10}}>
             <View style={[entry.row,{justifyContent:'space-between'}]}>
               <Text style={[entry.title,{fontSize:18}]}>Reset password</Text>
               <Pressable accessibilityLabel="Close" accessibilityRole="button" disabled={busy} onPress={clear}>
-                <Text style={{fontSize:20,paddingHorizontal:9,backgroundColor:'#eee5f6',borderRadius:8}}>×</Text>
+                <Text style={{fontSize:20,lineHeight:30,width:30,textAlign:'center',backgroundColor:'#eee5f6',borderRadius:8}}>×</Text>
               </Pressable>
             </View>
             {reset === 'email' ? <>
               <Input label="Email" value={email} editable={!busy} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" />
               <Action label="Send reset code" disabled={busy} onPress={()=>requestCode(true)} />
-              <Action secondary testID="send-code" label="Log in with email code" disabled={busy} onPress={()=>requestCode(false)} />
+
             </> : <>
               <Input label="Code from your email" value={token} onChangeText={setToken} keyboardType="number-pad" autoComplete="one-time-code" />
               <Input label="New password" value={password} onChangeText={setPassword} secureTextEntry autoComplete="new-password" />
