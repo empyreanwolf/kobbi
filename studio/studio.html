@@ -301,7 +301,12 @@ async function keepsakes(config,local){
  ['Honeycomb','Sweet little moments',7],['First Forecast','Four seasons of you',4],['Growing Tall','From tiny to tall',4],['Carousel','A year of wonder',3],
  ['Bento Box','First bites',5],['Ice Cream Days','First summer',3],['Story Shelf','My first stories',3],['Little Lanterns','First new year',6],
  ['Bubble Bath','Splish splash',5],['Mission One','First birthday',1],['Milk Bar','Three months',1],['On Air','My first words',1],
- ['Lucky Catch','My first festival',3],['Camp Starlight','First night away',1],['Milestone Trail','A year in pictures',12],['Morning Cup','First morning home',1]
+ ['Lucky Catch','My first festival',3],['Camp Starlight','First night away',1],['Milestone Trail','A year in pictures',12],['Morning Cup','First morning home',1],
+ ['Peranakan • Singapore','Our little one',1],['Hanami • Japan','First cherry blossoms',1],['Doljabi • Korea','My first birthday',1],['Marigolds • India','My first Diwali',1],
+ ['Tết • Vietnam','My first Tết',1],['Full Month • Chinese','One month old',1],['Loy Krathong • Thailand','My first Loy Krathong',1],['Tulips • Netherlands','My first spring',1],
+ ['Ketupat • Malaysia','Selamat Hari Raya',3],['Kawung • Indonesia','My first year',12],['Parol • Philippines','My first Christmas',1],['Papel Picado • Mexico','Mi primer año',6],
+ ['Midsommar • Sweden','My first midsummer',3],['Azulejos • Portugal','My first summer',4],['İznik • Türkiye','First blooms',2],['Kente • Ghana','Growing together',4],
+ ['Zellige • Morocco','My first steps',3],['Pysanky • Ukraine','First Easter',3],['Wycinanki • Poland','My first smile',1],['Festa Junina • Brazil','Minha primeira festa',6]
 ];
 let hits=[];
 const notes=designs.map(d=>d[1]);
@@ -340,6 +345,12 @@ function art(c,id,n){
  function heading(f=ink){txt(kid,300,88,64,f,'italic bold',485);tag(occasion,300,131,17,f,478)}
  function cloud(x,y,s,f){for(let i=-1;i<=1;i++)dot(x+i*s,y+Math.abs(i)*s*.32,s*(i?.77:1),f);box(x-1.3*s,y,2.6*s,s,f,s*.3)}
  function ribbon(x,y,w,f){shape(f,x-w/2-30,y+10,x+w/2+30,y+10,x+w/2+12,y+35,x+w/2+30,y+60,x-w/2-30,y+60,x-w/2-12,y+35);box(x-w/2,y,w,51,f,5);tag(occasion,x,y+32,18,paper,w-18)}
+ const panels=[[4,4,553,693,293,376,399],[565,4,553,693,284,376,400],[4,705,553,693,291,361,395],[565,705,553,693,279,363,400],[4,4,553,693,295,385,445],[565,4,553,693,295,384,442],[4,705,553,693,295,350,440],[565,705,553,693,289,351,442]];
+ const teal='#126b69',cobalt='#194b89',coral='#d44739',ochre='#e9a42c',cream='#fff6df';
+ function oval(x,y,w,h,angle,f){a.fillStyle=f;a.beginPath();a.ellipse(x,y,w,h,angle,0,2*pi);a.fill()}
+ function jewel(x,y,w,h,f){shape(f,x,y-h,x+w,y,x,y+h,x-w,y)}
+ function petalRing(x,y,r,count,f){for(let j=0;j<count;j++){let u=j*2*pi/count;oval(x+r*.63*Math.cos(u),y+r*.63*Math.sin(u),r*.42,r*.15,u,f)}}
+ function burst(x,y,r,count,f){let p=[];for(let i=0;i<count*2;i++){let angle=i*pi/count-pi/2,d=i%2?r*.49:r;p.push(x+d*Math.cos(angle),y+d*Math.sin(angle))}shape(f,...p)}
  switch(id){
  case 0:
   bg('#f6e9ce');txt(kid,300,84,67,ink,'italic bold');tag(occasion,300,121,17,red);
@@ -525,6 +536,93 @@ function art(c,id,n){
   bg('#eed6b8');grid('#fff9e981',38);heading(ink);dot(280,429,249,'#bb9b7a');dot(280,419,246,paper);ring(280,419,224,'#d6c0ab',4);
   ring(492,419,62,sage,32);dot(280,419,188,sage);pic(3,280,419,332,332,170,7,paper);
   flower(122,579,44,rose,red);flower(92,531,25,paper);flower(439,238,37,paper);break;
+ case 40:case 41:case 42:case 43:case 44:case 45:case 46:case 47:{
+   const j=id-40,[x,y,w,h,cx,cy,d]=panels[j],col=[teal,'#8b3e54',navy,'#925018',red,red,navy,teal][j];
+   pic([9,4,11,7,6,0,8,2][j],cx,cy,d,d,d/2,0);
+   a.drawImage(j<4?assets.heritage:assets.festivals,x,y,w,h,0,0,600,750);
+   txt(kid,300,62,52,col,'italic bold',430);tag(occasion,300,j===5?722:706,19,col,442);break
+  }
+ case 48:{
+   bg('#143f37');heading(cream);
+   for(let i=0;i<3;i++){
+    const x=[160,440,300][i],y=i===2?524:303;
+    line(x,154,x,y-122,gold,2);line(x-5,y+109,x-23,y+163,ochre,9);line(x+5,y+109,x+21,y+172,sage,11);
+    a.save();a.translate(x,y);a.rotate(pi/4);box(-98,-98,196,196,cream);
+    for(let m=0;m<7;m++)for(let k=0;k<7;k++)box(-98+m*28,-98+k*28,28,28,[sage,'#b4c884',gold,'#f5d985'][(m%2)*2+k%2]);a.restore();pic(i,x,y,147,147,75,4,cream)
+   }
+   for(let x of [80,520]){spark(x,520,21,gold);spark(x,624,12,paper)}break
+  }
+ case 49:{
+   bg('#392e33');
+   for(let x=0;x<=600;x+=60)for(let y=0;y<=750;y+=60){
+    for(let i=0;i<4;i++){let u=pi/4+i*pi/2;oval(x+20*Math.cos(u),y+20*Math.sin(u),18,9,u,'#c58750');oval(x+20*Math.cos(u),y+20*Math.sin(u),12,5,u,'#f5ddaf');dot(x+20*Math.cos(u),y+20*Math.sin(u),2,ink)}
+    dot(x,y,4,cream)
+   }
+   box(44,48,512,652,'#f5e6c8',110);box(51,55,498,638,ink,105);txt(kid,300,124,58,cream);tag(occasion,300,162,15,gold);
+   for(let i=0;i<12;i++){let x=126+i%4*116,y=243+151*Math.floor(i/4);pic(i,x,y,95,105,48,3,'#dbaf75');tag(num(i),x,y+79,14,cream)}break
+  }
+ case 50:
+  bg('#1d3150');heading(cream);for(let i=0;i<28;i++)spark(15+i*127%565,160+i*187%562,4+i%9,gold);
+  for(let x of [148,452])for(let j=-1;j<2;j++){line(x,516,x+j*19,665,coral,9);line(x,516,x+j*18,630,gold,5)}
+  ring(300,404,184,gold,7);burst(300,404,261,5,gold);burst(300,404,239,5,coral);burst(300,404,212,5,teal);pic(11,300,404,237,237,120,8,cream);break;
+ case 51:
+  bg('#ffefd6');heading('#834057');
+  for(let i=0;i<6;i++){
+   let x=110+i%3*190,y=277+258*Math.floor(i/3),f=['#b73970',teal,ochre,cobalt,'#e86235','#8b518d'][i];
+   line(0,y-105,600,y-105,ink);box(x-88,y-104,176,202,f);
+   for(let j=-3;j<=3;j++){dot(x+j*25,y+98,13,f);jewel(x+j*25,y+95,6,8,cream);jewel(x+j*25,y-86,7,9,cream)}
+   for(let t of [-1,1])for(let q of [-1,1])flower(x+t*68,y+q*59,11,cream,f);
+   pic(i,x,y,127,138,65,4,cream)
+  }break;
+ case 52:
+  bg('#e2ebdf');heading(teal);
+  ring(300,425,217,sage,11);for(let i=0;i<46;i++){let t=i*pi/23,x=300+218*Math.cos(t),y=425+218*Math.sin(t);oval(x,y,37,13,t+1,sage);flower(x,y,16+i%3*4,[paper,sky,rose,gold][i%4],ochre)}
+  for(let i=0;i<3;i++)pic(i,[300,213,387][i],i?490:332,158);
+  shape(cobalt,300,643,237,726,284,708,300,730,311,647);shape(gold,300,643,326,730,343,709,373,718,310,647);break;
+ case 53:
+  bg('#faf9f0');for(let x=0;x<600;x+=75)for(let y=0;y<750;y+=75){
+   box(x+1,y+1,73,73,'#d6e3ef');jewel(x+37,y+37,36,36,cobalt);petalRing(x+37,y+37,31,8,paper);dot(x+37,y+37,7,cobalt)}
+  box(65,64,470,622,cobalt,45);box(72,71,456,608,paper,39);txt(kid,300,150,59,cobalt,'italic bold',396);tag(occasion,300,192,18,cobalt,380);
+  for(let i=0;i<4;i++){let x=193+i%2*214,y=323+(i>>1)*214;pic(i,x,y,184,184,18,5,cobalt)}
+  break;
+ case 54:
+  bg('#fbf7ec');heading(cobalt);for(let side of [-1,1]){
+   let x=300+side*127;line(x,312,x,658,teal,9);oval(x-side*42,568,82,17,-side*.94,teal);oval(x+side*45,596,85,18,side*.83,cobalt);
+   shape(coral,x-117,211,x-20,299,x,160,x+20,299,x+117,211,x+100,366,x-100,366);dot(x,357,106,coral);pic(side<0?0:1,x,357,178)
+  }
+  for(let i=0;i<13;i++)flower(24+i*46,688,21,i%2?teal:cobalt,paper);break;
+ case 55:
+  bg('#201f2a');for(let y=0;y<750;y+=54)for(let x=0;x<600;x+=60){
+   let f=[gold,'#238256',red,'#ef8930'][(x/60+y/54)%4];box(x,y,60,52,f);
+   if((x/60+y/54)%2){for(let j=0;j<5;j++)box(x+4+j*12,y,5,53,ink)}
+   else{jewel(x+30,y+26,30,26,ink);jewel(x+30,y+26,17,15,gold)}
+  }
+  box(60,54,480,642,'#211f28');txt(kid,300,138,61,gold,'italic bold',410);tag(occasion,300,182,16,paper,415);
+  for(let i=0;i<4;i++){let x=189+i%2*222,y=315+(i>>1)*230;pic(i,x,y,191,195,0,5,[gold,red,'#238256','#ef8930'][i])}break;
+ case 56:
+  bg('#f5e4c8');heading(teal);
+  for(let i=0;i<8;i++)for(let j=0;j<7;j++){let x=i*84,y=190+j*84;burst(x,y,44,8,(i+j)%2?teal:cobalt);jewel(x,y,23,23,paper);burst(x,y,14,8,gold)}
+  for(let j=0;j<3;j++){let x=123+177*j,y=j===1?356:482;burst(x,y,124,8,cream);burst(x,y,114,8,teal);pic(j,x,y,148,148,76,6,cream)}break;
+ case 57:
+  bg('#2e2433');heading(cream);
+  for(let i=0;i<3;i++){let x=121+i*179,y=i===1?329:492,f=[red,cobalt,'#a73635'][i];oval(x,y,97,150,0,cream);oval(x,y,92,145,0,f);
+   for(let j of [-1,1]){for(let t=-2;t<=2;t++)jewel(x+t*25,y+j*94,11,15,gold);burst(x,y+j*122,19,8,cream)}
+   pic(i,x,y,147,147,74,4,cream)}
+  for(let x of [106,494])burst(x,241,45,8,gold);break;
+ case 58:
+  bg(cream);heading(ink);
+  for(let s of [-1,1]){
+   let x=300+s*213;line(x,234,x,651,'#177353',8);
+   for(let i=0;i<6;i++){let y=281+i*62;oval(x+s*21,y,40,13,s*.91,teal);oval(x-s*21,y,40,13,-s*.91,sage)}
+   for(let y of [210,620]){petalRing(x,y,76,12,red);petalRing(x,y,55,9,gold);flower(x,y,32,cobalt,paper)}
+  }
+  petalRing(300,407,234,32,teal);petalRing(300,407,213,32,gold);pic(2,300,407,343,343,174,8,red);flower(300,633,52,red,gold);break;
+ case 59:
+  bg('#193d57');heading(cream);for(let j=0;j<3;j++)for(let i=0;i<12;i++){
+   let x=i*52-12,y=[155,395,630][j]+34*Math.sin(pi*i/11);line(x,y,x+52,y+34*(Math.sin(pi*(i+1)/11)-Math.sin(pi*i/11)),cream,2);
+   shape(colors[(i+3*j)%6],x,y,x+45,y,x+45,y+47,x+23,y+32,x,y+47)}
+  for(let i=0;i<6;i++){let x=119+i%3*181,y=307+236*Math.floor(i/3);pic(i,x,y,146,142,16,5,colors[i])}
+  break;
  }
 }
  const flatFit=[];
@@ -591,7 +689,7 @@ function art(c,id,n){
  }
 }
  const send=m=>{if(!local)post(m)};
- let mode=24,n=0,ready=false,start=0,drag=null,frame=0;
+ let mode=44,n=0,ready=false,start=0,drag=null,frame=0;
  const single=()=>mode<4&&mode!==2&&$('view').selectedIndex===1;
  const positions=()=>mode>=4?flatFit:fit;const current=()=>positions()[n]||positions()[photos.findIndex(Boolean)]||{x:0,y:0,z:1};
  const names=['Album','Rugs','Peekaboo','Cards',...designs.map(d=>d[0])];
@@ -673,7 +771,7 @@ function art(c,id,n){
  $('out').onclick=()=>save('save');$('shareIt').onclick=()=>save('share');
  if(local){$('shareIt').hidden=true;$('out').textContent='Download JPG'}
  refresh();
- try{await Promise.all(['baby','rug','dolls','peek','portraits','frames'].map(async key=>assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')));ready=true;refresh()}
+ try{await Promise.all(['baby','rug','dolls','peek','portraits','frames','heritage','festivals'].map(async key=>assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')));ready=true;refresh()}
  catch{hint.textContent='Artwork unavailable. Reopen Baby Studio to retry.'}
 }
 
