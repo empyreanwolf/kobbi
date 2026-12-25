@@ -67,6 +67,10 @@ export function GalleryScreen() {
     <Page>
       <Header title="LittleCam Gallery" onBack={nav.pop} />
       {Platform.OS === 'web' && (
+        <ListRow icon="🎁" title="Birthday keepsakes" sub="Acrylic album, monthly rug, peekaboo and first birthday choice cards"
+          onPress={() => window.open('/keepsakes.html', '_blank', 'noopener,noreferrer')} />
+      )}
+      {Platform.OS === 'web' && (
         <ListRow icon="🎂" title="My first year" sub="12 monthly stickers or magazine covers · Save a poster or a single month"
           onPress={() => window.open('/first-year.html', '_blank', 'noopener,noreferrer')} />
       )}
