@@ -90,19 +90,95 @@ const faceFit=(()=>{
   return cache.get(src)
  }
  // Zoom about a particular face, with the crop constrained to the photo at 1x.
- function draw(ctx,src,face,x,y,w,h,zoom,tight){
+  // Project a shallow face surface into a local patch. Inverse sampling keeps the
+ // result continuous around the cheeks; only visible source pixels are used.
+ const styles=['Original','Smile','Pout','Surprise'],angles=['Front','Left','Right','Up','Down'];
+ const patches=new WeakMap();
+ function patch(src,face,look){
+  if(!look||(!look.mood&&!look.turn))return null;
+  const key=[look.mood,look.turn].join('-');
+  const prior=patches.get(src);
+  if(prior?.face===face&&prior.key===key)return prior;
+  const side=face.size*1.38,left=face.x-side/2,top=face.y-side/2;
+  const canvas=document.createElement('canvas'),size=Math.min(512,Math.ceil(side));
+  canvas.width=canvas.height=size;
+  const g=canvas.getContext('2d',{willReadFrequently:true}),k=size/side;
+  g.drawImage(src,-left*k,-top*k,src.width*k,src.height*k);
+  const input=g.getImageData(0,0,size,size),data=input.data,out=g.createImageData(size,size),pixels=out.data;
+  const unit=size/1.38,mid=size/2;
+  // Estimate the lip centre from local colour and contrast, bounded to the
+  // lower central face so a red shirt cannot become the smile anchor.
+  let best=-Infinity,mouth=.255,mx=0;
+  for(let j=0;j<=22;j++){
+   const y=.135+j*.01;
+   let weight=0,moment=0;
+   for(let i=-13;i<=13;i++){
+    const x=i*.01,q=(Math.round(mid+y*unit)*size+Math.round(mid+x*unit))*4;
+    const contrast=data[q]-data[q+1]+(180-data[q+1])*.32;
+    const amount=Math.max(0,contrast-24);
+    weight+=amount;moment+=amount*x
+   }
+   const score=weight-4200*(y-.25)**2;
+   if(score>best){best=score;mouth=y;mx=Math.max(-.055,Math.min(.055,moment/(weight+1)))}
+  }
+  const yaw=look.turn===1?-.29:look.turn===2 ? .29:0;
+  const pitch=look.turn===3?-.21:look.turn===4 ? .21:0;
+  for(let j=0;j<size;j++)for(let i=0;i<size;i++){
+   const x=(i-mid)/unit,y=(j-mid)/unit,r=x*x*3.45+y*y*2.65;
+   if(r>=1)continue;
+   const fade=(1-r)**2;
+   const depth=.27*fade+.105*Math.exp(-48*x*x-37*(y-.065)**2)*fade;
+   let u=x-yaw*depth,v=y-pitch*depth;
+   const dx=u-mx,dy=v-mouth;
+   if(look.mood){
+    const radius=Math.exp(-dx*dx*17-dy*dy*48),corner=Math.exp(-((Math.abs(dx)-.16)**2)*90-dy*dy*72);
+    if(look.mood===1){
+     u-=.19*dx*radius;
+     v+=.061*corner-.013*radius+.016*Math.exp(-((Math.abs(u)-.22)**2)*62-70*v*v)
+    }else if(look.mood===2){
+     u+=.47*dx*radius;v-=.22*dy*radius+.019*corner
+    }else if(look.mood===3){
+     u+=.23*dx*radius;v-=.43*dy*radius;
+     v-=.23*(v+.1)*Math.exp(-((Math.abs(u)-.175)**2)*85-(v+.1)**2*160)
+    }
+   }
+   const X=Math.min(size-1.01,Math.max(0,mid+u*unit)),Y=Math.min(size-1.01,Math.max(0,mid+v*unit));
+   const a=X|0,b=Y|0,fx=X-a,fy=Y-b,p=(b*size+a)*4,q=p+size*4,t=(j*size+i)*4;
+   for(let ch=0;ch<4;ch++)pixels[t+ch]=(1-fy)*((1-fx)*data[p+ch]+fx*data[p+4+ch])+fy*((1-fx)*data[q+ch]+fx*data[q+4+ch]);
+   pixels[t+3]*=Math.min(1,(1-r)*5)
+  }
+  g.putImageData(out,0,0);
+  const result={canvas,left,top,side,key,face};
+  patches.set(src,result);return result
+ }
+ function controls(parent,look,onChange){
+  const row=document.createElement('div');
+  row.style.cssText='display:flex;gap:6px;width:100%;padding:2px 0';
+  for(const [prop,caption,options] of [['mood','Expression',styles],['turn','Angle',angles]]){
+   const menu=document.createElement('select');
+   menu.setAttribute('aria-label',caption);
+   menu.style.cssText='flex:1;min-width:0;width:0;font-size:14px';
+   options.forEach((label,i)=>menu.append(new Option(caption+' · '+label,String(i))));
+   menu.value=String(look?.[prop]||0);
+   menu.onchange=()=>onChange(prop,Number(menu.value));row.append(menu)
+  }
+  parent.append(row)
+ }
+ function draw(ctx,src,face,x,y,w,h,zoom,tight,look){
   const scale=Math.max(w/src.width,h/src.height,Math.max(w,h)*(tight?1.12:.65)/face.size);
   const margin=(size,px,dim)=>Math.max(dim/scale/2,Math.min(size-dim/scale/2,px));
   const cx=margin(src.width,face.x,w),cy=margin(src.height,face.y+(tight ? .035 : 0)*face.size,h);
   const k=scale*zoom;
-  ctx.drawImage(src,x-cx*k,y-cy*k,src.width*k,src.height*k)
+  ctx.drawImage(src,x-cx*k,y-cy*k,src.width*k,src.height*k);
+  const tile=patch(src,face,look);
+  if(tile)ctx.drawImage(tile.canvas,x+(tile.left-cx)*k,y+(tile.top-cy)*k,tile.side*k,tile.side*k)
  }
  function status(faces,index){
   if(!faces.length)return 'No clear face found. Drag and zoom to fit.';
   if(index==null)return faces.length>1?'Several faces found. Tap Auto fit to choose.':'Manual fit';
   return faces.length>1?'Face '+(index+1)+' of '+faces.length+' · Check before saving':'Auto fit · Drag to refine'
  }
- return {find,draw,status}
+ return {find,draw,status,controls}
 })();
 const post=m=>{const s=JSON.stringify(m);if(window.ReactNativeWebView)window.ReactNativeWebView.postMessage(s);else if(parent!==window)parent.postMessage({kobbiStudio:s},self.origin)};
 let I={name:'',month:1,months:[],mode:'scene'},S=null,img=null,mask=null,tab='',sel=-1,hist=[],brush=0,bsize=40,busy=false,cache=null,imgs=[],raws=[];
@@ -230,7 +306,7 @@ function paintPose(c,width,sheet,row,source,move){
   if(p.flip)c.scale(-1,1);
   const k=Math.max(fw/source.width,fh/source.height)*p.s;
   const face=p.face==null?null:faceFit.find(source)[p.face];
-  if(face)faceFit.draw(c,source,face,0,0,fw,fh,p.s,true);
+  if(face)faceFit.draw(c,source,face,0,0,fw,fh,p.s,true,p.look);
   else c.drawImage(source,-source.width*k/2,-source.height*k/2,source.width*k,source.height*k);
   c.restore();
  }
@@ -271,6 +347,9 @@ function faceControls(p){
    btn('Mirror',()=>{snap();S.photo.flip=!S.photo.flip;ui()},!!S.photo.flip,{disabled:!img})));
   if(!img)return p.append(sub('This is a sample face. Choose a well-lit, front-facing close-up to replace it.'));
   const found=faceFit.find(img),idx=S.photo.face;
+  if(idx!=null)faceFit.controls(p,S.photo.look,(prop,v)=>{
+   snap();S.photo.look={...S.photo.look,[prop]:v};ui()
+  });
   p.append(row(btn(found.length>1&&idx!=null?'Next face':'Auto fit',()=>{
     snap();S.photo={x:0,y:0,r:0,s:1,face:((idx??-1)+1)%found.length};ui()
    },idx!=null,{disabled:!found.length}),sub(faceFit.status(found,idx))),
@@ -414,7 +493,7 @@ function art(c,id,n){
   box(x-w/2-b,y-h/2-b,w+2*b,h+2*b,f,r+b);
   box(x-w/2,y-h/2,w,h,paper,r);a.clip();
   const face=key<0?null:focused(im,p);
-  if(face)faceFit.draw(a,im,face,x+w*p.x,y+h*p.y,w,h,p.z,false);
+  if(face)faceFit.draw(a,im,face,x+w*p.x,y+h*p.y,w,h,p.z,false,looks[idx]);
   else a.drawImage(im,sx+2,sy+2,sw-4,sh-4,x+w*p.x-(sw-4)*scale/2,y+h*p.y-(sh-4)*scale/2,(sw-4)*scale,(sh-4)*scale);
   a.restore()
  }
@@ -733,7 +812,7 @@ function art(c,id,n){
    a.translate(l+b/2,t+d/2);
    const k=Math.max(b/im.width,d/im.height)*p.z*(type==='peek'?1.04:1.72);
    const face=key<0?null:focused(im,p);
-   if(face)faceFit.draw(a,im,face,p.x*b,p.y*d,b,d,p.z,type!=='peek');
+   if(face)faceFit.draw(a,im,face,p.x*b,p.y*d,b,d,p.z,type!=='peek',looks[i]);
    else{
    a.translate(p.x*b,p.y*d-(type==='peek'?0:.075*d));
    a.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);
@@ -778,7 +857,7 @@ function art(c,id,n){
  const send=m=>{if(!local)post(m)};
  let mode=44,n=0,ready=false,start=0,drag=null,frame=0;
  const single=()=>mode<4&&mode!==2&&$('view').selectedIndex===1;
- const cutFit=[];
+ const cutFit=[],looks=[];
  const full=()=>cut.checked&&(mode===0||mode===3);
  const positions=()=>full()?cutFit:mode>=4?flatFit:fit;
  const slotKey=()=>photos[n]?n:photos.findIndex(Boolean);
@@ -788,6 +867,9 @@ function art(c,id,n){
   const found=faceFit.find(im);
   return found[faceIndex(found,p)]
  }
+ const lookPanel=document.createElement('div');
+ lookPanel.className='line';
+ hint.parentNode.insertBefore(lookPanel,hint);
  const auto=document.createElement('button');
  $('reset').parentNode.insertBefore(auto,$('reset'));
  auto.onclick=()=>{
@@ -822,6 +904,10 @@ function art(c,id,n){
   const chosen=photos[slotKey()];
   const found=full()?[]:faceFit.find(chosen),index=faceIndex(found,current());
   auto.hidden=full()||!found.length;
+  lookPanel.replaceChildren();lookPanel.hidden=auto.hidden||index==null;
+  if(!lookPanel.hidden)faceFit.controls(lookPanel,looks[n],(prop,v)=>{
+   looks[n]={...looks[n],[prop]:v};change()
+  });
   auto.textContent=found.length>1&&index!=null?'Next face':'Auto fit';
   $('reset').textContent=auto.hidden?'Reset fit':'Manual';
   hint.textContent=(photos.some(Boolean)?'Empty slots reuse the first photo. ':'Sample • Add a close-up. ')+'Drag to centre. '+(single()||mode===2||total===1?'':'Tap a picture to select.');
@@ -834,7 +920,7 @@ function art(c,id,n){
  $('view').onchange=refresh;title.oninput=cut.onchange=change;milestone.oninput=()=>{if(mode>=4)notes[mode-4]=milestone.value;else peekNote=milestone.value;change()};
  $('word').oninput=()=>{words[n]=$('word').value;change()};
  zoom.oninput=()=>{positions()[n]={...current(),z:+zoom.value};change()};
- $('reset').onclick=()=>{positions()[n]={x:0,y:0,z:1,face:null};change()};
+ $('reset').onclick=()=>{looks[n]=null;positions()[n]={x:0,y:0,z:1,face:null};change()};
  canvas.onpointerdown=e=>{
   if(!ready)return;
   const r=canvas.getBoundingClientRect(),k=Math.min(r.width/canvas.width,r.height/canvas.height);
@@ -869,9 +955,9 @@ function art(c,id,n){
    const i=start+(m.i||0);if(i>=12)return;
    const im=await read(m.data),c=document.createElement('canvas'),k=Math.min(1,1300/Math.max(im.width,im.height));
    c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-   photos[i]=c;fit[i]=flatFit[i]=cutFit[i]=null;
+   photos[i]=c;looks[i]=null;fit[i]=flatFit[i]=cutFit[i]=null;
    // Empty slots inherit the first photo. Drop stale offsets when it changes.
-   if(i===photos.findIndex(Boolean))photos.forEach((im,j)=>{if(!im)fit[j]=flatFit[j]=cutFit[j]=null});
+   if(i===photos.findIndex(Boolean))photos.forEach((im,j)=>{if(!im)looks[j]=fit[j]=flatFit[j]=cutFit[j]=null});
    if(!full())faceFit.find(c);if(!m.i)n=i;change()
   }catch{hint.textContent='Try another photo in JPG or PNG.'}
  }

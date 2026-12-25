@@ -53,3 +53,27 @@ test('auto crop projects the face onto the target',()=>{
  assert.ok(Math.abs(x+w*142/192-80)<1);
  assert.ok(Math.abs(y+h*60/120-80)<1);
 });
+test('each style reprojects a different patch without overwriting the photo',()=>{
+ const bitmaps=[];
+ const size=(w,h)=>({data:new Uint8ClampedArray(w*h*4)});
+ const fx=detector({createElement(){return {getContext(){return {
+  drawImage(){},
+  getImageData(x,y,w,h){
+   const im=size(w,h);
+   for(let i=0;i<w*h;i++){
+    im.data[i*4]=i%w;im.data[i*4+1]=Math.floor(i/w);im.data[i*4+3]=255;
+   }
+   return im;
+  },
+  createImageData:size,putImageData(im){bitmaps.push(Buffer.from(im.data).toString('base64'))}
+ }}}}});
+ const src=photo(96),before=Buffer.from(src.data),face={x:142,y:61,size:64};
+ const paint=look=>fx.draw({drawImage(){}},src,face,60,60,120,120,1,true,look);
+ paint({mood:0,turn:0});assert.equal(bitmaps.length,0);
+ for(let mood=1;mood<=3;mood++)paint({mood});
+ for(let turn=1;turn<=4;turn++)paint({turn});
+ paint({turn:4});
+ assert.equal(bitmaps.length,7);
+ assert.equal(new Set(bitmaps).size,7);
+ assert.deepEqual(src.data,before);
+});
