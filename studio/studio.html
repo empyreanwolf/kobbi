@@ -17,10 +17,10 @@ input[type=range]{flex:1;min-width:0;padding:0;border:0;background:none;accent-c
 #msg{position:absolute;left:12px;right:12px;bottom:12px;text-align:center;pointer-events:none}#msg span{display:inline-block;background:var(--ink);color:var(--inkText);border-radius:12px;padding:8px 14px;font-weight:600;font-size:14px}
 #ask{position:fixed;inset:0;background:#0008;display:none;align-items:flex-end;z-index:5}#ask>div{background:var(--card);width:100%;border-radius:20px 20px 0 0;padding:18px 16px calc(20px + var(--pad,0px));display:flex;flex-direction:column;gap:10px;max-height:85%;overflow:auto}
 .pose-strip{display:flex;gap:8px;overflow-x:auto;flex:none;padding-bottom:5px;scroll-snap-type:x proximity}
-.pose-strip button{width:100px;flex:none;scroll-snap-align:start;font-size:12px;min-height:124px}
+.pose-strip button{width:100px;flex:none;scroll-snap-align:start;font-size:11px;min-height:124px}
 .pose-strip canvas{width:90px;height:90px;border-radius:8px}
 #panel>*{flex-shrink:0}
-#panel.faces{height:clamp(200px,35vh,272px)}#panel.faces .sub{line-height:1.3}
+#panel.faces{height:clamp(214px,36vh,272px)}#panel.faces .sub{line-height:1.3}
 #panel.faces .row{flex-wrap:nowrap}#panel.faces .row button{padding:0 8px;font-size:13px}
 #panel.faces select{height:42px;font:inherit;border-radius:10px;border:1px solid var(--border);background:var(--soft);color:var(--text)}
 </style></head><body>
@@ -121,7 +121,7 @@ function drawPoster(c,k,edit){const mag=S.layout==='magazine',alb=S.layout==='al
  c.restore()}
 /* Face-in-hole portraits. Coordinates on a square 1080-unit stage.
    Keep the photo transform relative to the opening across all poses. */
-const poseGroups=[{"name":"Woodland","poses":[["Teddy hug",5,5,408,408,563,322,302,355],["Bunny basket",423,5,408,408,535,318,320,368],["Lion cub",841,5,408,408,543,425,310,360],["Fox den",5,423,408,408,400,405,310,341],["Panda picnic",423,423,408,408,543,289,310,341],["Lamb nap",841,423,408,408,447,294,331,341],["Fawn trail",5,841,408,408,617,465,326,355],["Koala climb",423,841,408,408,561,308,326,355]]},{"name":"Dream jobs","poses":[["Moon walker",5,5,408,408,596,258,273,296],["Pastry chef",423,5,408,408,549,379,265,299],["Fire crew",841,5,408,408,548,312,267,294],["Little doctor",5,423,408,408,570,308,275,302],["First flight",423,423,408,408,544,304,275,304],["Mini maestro",841,423,408,408,447,323,278,304],["Garden helper",5,841,408,408,625,315,278,304],["Safari lens",423,841,408,408,532,332,283,323],["Sea captain",841,841,408,408,531,311,291,307]]},{"name":"Fruit market","poses":[["Berry sweet",5,5,408,408,547,355,249,289],["Pineapple",423,5,408,408,386,410,246,289],["Melon picnic",841,5,408,408,547,467,291,334],["Lemonade",5,423,408,408,573,322,265,296],["Peach orchard",423,423,408,408,608,414,286,323],["Blueberry",841,423,408,408,511,281,225,251],["Orange grove",5,841,408,408,645,340,244,281],["Banana split",841,841,408,408,495,338,283,318]]},{"name":"Dreamland","poses":[["Crescent moon",5,5,408,408,409,420,275,286],["Cloud nine",423,5,408,408,715,406,320,349],["Hot air balloon",841,5,408,408,561,479,299,315],["Little reader",5,423,408,408,535,291,289,294],["Twinkle",423,423,408,408,541,319,238,244],["Pearl shell",841,423,408,408,566,332,273,286],["Rainbow wish",5,841,408,408,539,332,296,307],["Paper boat",841,841,408,408,593,352,267,262]]},{"name":"Celebrations","poses":[["Cake smash",5,5,408,408,609,389,251,294],["Lunar new year",423,5,408,408,553,380,273,312],["Pumpkin patch",841,5,408,408,584,392,265,299],["Winter gift",5,423,408,408,552,290,244,265],["Birthday parade",423,423,408,408,597,278,206,230],["Little valentine",841,423,408,408,569,306,257,296],["Spring eggs",5,841,408,408,532,355,267,315],["Moon festival",423,841,408,408,484,348,257,286],["First snow",841,841,408,408,539,347,233,257]]},{"name":"Garden friends","poses":[["Honey bee",5,5,408,408,793,417,312,349],["Sunflower",423,5,408,408,561,360,273,331],["Butterfly",841,5,408,408,553,345,246,296],["Ladybird",5,423,408,408,772,385,296,334],["Toadstool",423,423,408,408,536,327,254,291],["Little duck",841,423,408,408,520,341,291,304],["Frog pond",5,841,408,408,564,334,310,336],["Petal fairy",841,841,408,408,523,293,217,259]]}];
+const poseGroups=[{"name":"Woodland","poses":[["Teddy hug",5,5,408,408,563,322,302,355],["Bunny basket",423,5,408,408,535,318,320,368],["Lion cub",841,5,408,408,543,425,310,360],["Fox den",5,423,408,408,400,405,310,341],["Panda picnic",423,423,408,408,543,289,310,341],["Lamb nap",841,423,408,408,447,294,331,341],["Fawn trail",5,841,408,408,617,465,326,355],["Koala climb",423,841,408,408,561,308,326,355]]},{"name":"Dream jobs","poses":[["Moon walker",5,5,408,408,596,258,273,296],["Pastry chef",423,5,408,408,549,379,265,299],["Fire crew",841,5,408,408,548,312,267,294],["Little doctor",5,423,408,408,570,308,275,302],["First flight",423,423,408,408,544,304,275,304],["Mini maestro",841,423,408,408,447,323,278,304],["Garden helper",5,841,408,408,625,315,278,304],["Safari lens",423,841,408,408,532,332,283,323],["Sea captain",841,841,408,408,531,311,291,307]]},{"name":"Fruit market","poses":[["Berry sweet",5,5,408,408,547,355,249,289],["Pineapple",423,5,408,408,386,410,246,289],["Melon picnic",841,5,408,408,547,467,291,334],["Lemonade",5,423,408,408,573,322,265,296],["Peach orchard",423,423,408,408,608,414,286,323],["Blueberry",841,423,408,408,511,281,225,251],["Orange grove",5,841,408,408,645,340,244,281],["Banana split",841,841,408,408,495,338,283,318]]},{"name":"Dreamland","poses":[["Crescent moon",5,5,408,408,409,420,275,286],["Cloud nine",423,5,408,408,715,406,320,349],["Hot air balloon",841,5,408,408,561,479,299,315],["Little reader",5,423,408,408,535,291,289,294],["Twinkle",423,423,408,408,541,319,238,244],["Pearl shell",841,423,408,408,566,332,273,286],["Rainbow wish",5,841,408,408,539,332,296,307],["Paper boat",841,841,408,408,593,352,267,262]]},{"name":"Celebrations","poses":[["Cake smash",5,5,408,408,609,389,251,294],["Lunar new year",423,5,408,408,553,380,273,312],["Pumpkin patch",841,5,408,408,584,392,265,299],["Winter gift",5,423,408,408,552,290,244,265],["Birthday parade",423,423,408,408,597,278,206,230],["Little valentine",841,423,408,408,569,306,257,296],["Spring eggs",5,841,408,408,532,355,267,315],["Moon festival",423,841,408,408,484,348,257,286],["First snow",841,841,408,408,539,347,233,257]]},{"name":"Garden friends","poses":[["Honey bee",5,5,408,408,793,417,312,349],["Sunflower",423,5,408,408,561,360,273,331],["Butterfly",841,5,408,408,553,345,246,296],["Ladybird",5,423,408,408,772,385,296,334],["Toadstool",423,423,408,408,536,327,254,291],["Little duck",841,423,408,408,520,341,291,304],["Frog pond",5,841,408,408,564,334,310,336],["Petal fairy",841,841,408,408,523,293,217,259]]},{"name":"Cape club","poses":[["Solar Scout",6,6,302,302,538,393,236,268],["Manta Kid",320,6,301,302,540,358,208,225],["Meteor Dash",633,6,302,302,533,393,218,254],["Petal Shield",947,6,301,302,540,358,215,240],["Spark Fox",6,320,302,301,604,346,218,258],["Cloud Courier",320,320,301,301,615,266,222,255],["Emerald Echo",633,320,302,301,540,319,232,269],["Polar Flash",947,320,301,301,553,325,219,251],["Turbo Snail",6,633,302,302,703,429,250,283],["Tide Keeper",320,633,301,302,551,336,215,240],["Orchid Archer",947,633,301,302,493,388,230,257],["Honey Guard",6,947,302,301,569,334,211,233],["Coral Comet",320,947,301,301,527,294,212,240],["Dusk Owl",633,947,302,301,544,353,225,251],["Ruby Beetle",947,947,301,301,544,343,230,258]]},{"name":"Enchanted court","poses":[["Swan Duchess",6,6,302,302,592,363,229,272],["Peacock Prince",320,6,301,302,545,381,248,286],["Crystal Queen",633,6,302,302,538,386,250,290],["Rose Knight",947,6,301,302,572,356,251,286],["Maple Duchess",6,320,302,301,572,291,240,276],["Pearl Regent",320,320,301,301,563,327,233,269],["Tulip Princess",947,320,301,301,445,335,226,266],["Acorn Prince",6,633,302,302,624,281,200,243],["Frost Countess",320,633,301,302,567,327,233,272],["Clover Queen",633,633,302,302,535,340,257,290],["Velvet Duke",947,633,301,302,563,329,255,297],["Buttercup Waltz",6,947,302,301,585,262,222,255],["Ruby Jester",320,947,301,301,544,368,230,273],["Star Page",633,947,302,301,553,346,250,287],["Lily Noble",947,947,301,301,563,348,212,248]]},{"name":"Cuddle creatures","poses":[["Mochi Puff",6,6,302,302,545,424,257,308],["Moss Horn",320,6,301,302,545,426,262,318],["Bubble Blob",633,6,302,302,544,426,275,318],["Berry Fang",947,6,301,302,549,420,269,322],["Toffee Tusk",6,320,302,301,553,409,265,319],["Pepper Pop",320,320,301,301,549,416,269,319],["Zigzag Yeti",947,320,301,301,553,405,269,319],["Melon Moth",6,633,302,302,560,431,250,293],["Puddle Puff",320,633,301,302,553,429,262,304],["Bramble Beast",947,633,301,302,553,420,283,336],["Plum Grump",6,947,302,301,556,393,279,323],["Sorbet Swirl",320,947,301,301,551,416,266,312],["Mint Nibbler",633,947,302,301,536,388,283,319],["Lantern Bug",947,947,301,301,551,402,266,312]]},{"name":"Dragon realm","poses":[["Cloud Dragon",6,6,302,302,663,390,222,247],["Volcano Hatchling",320,6,301,302,526,375,244,254],["Sakura Drake",633,6,302,302,581,393,236,247],["Sea Serpent",947,6,301,302,624,377,240,243],["Bamboo Dragon",6,320,302,301,633,368,254,266],["Moon Griffin",320,320,301,301,621,325,219,230],["Phoenix Chick",633,320,302,301,583,335,240,251],["Icy Wyvern",947,320,301,301,590,361,237,244],["Midnight Unicorn",6,633,302,302,613,384,243,257],["Rainbow Kirin",320,633,301,302,745,350,215,232],["Mushroom Drake",6,947,302,301,622,371,247,258],["Fern Raptor",320,947,301,301,558,382,258,258],["Lilac Pegasus",633,947,302,301,629,346,240,258],["Stone Gargoyle",947,947,301,301,544,386,251,244]]},{"name":"Arcade worlds","poses":[["Pixel Mechanic",6,6,302,302,529,361,232,268],["Candy Racer",320,6,301,302,560,384,240,272],["Joystick Pilot",633,6,302,302,538,363,243,279],["Bubble Mage",947,6,301,302,574,417,240,286],["Treasure Diver",6,320,302,301,583,318,218,266],["Circuit Cat",320,320,301,301,533,371,258,294],["Star Miner",633,320,302,301,544,357,240,273],["Neon Skater",947,320,301,301,572,307,215,230],["Puzzle Pal",6,633,302,302,594,338,225,257],["Rocket Rookie",320,633,301,302,583,274,230,257],["Drum Beat",947,633,301,302,547,336,230,261],["Jelly Pilot",320,947,301,301,544,325,201,230],["Disco Bot",633,947,302,301,545,339,215,244],["Plush Claw",947,947,301,301,612,353,222,251]]},{"name":"Ocean legends","poses":[["Jelly Dancer",6,6,302,302,565,384,240,272],["Pirate Pearl",320,6,301,302,563,374,240,272],["Sea Pony",633,6,302,302,549,372,250,268],["Mermaid Mint",947,6,301,302,540,383,251,283],["Octo Tango",6,320,302,301,563,353,250,280],["Hammerhead",320,320,301,301,526,353,244,280],["Hermit Scout",633,320,302,301,490,388,254,276],["Dolphin Dream",947,320,301,301,520,339,248,266],["Lobster Pop",633,633,302,302,542,399,257,272],["Orca Splash",947,633,301,302,510,460,255,265],["Sea Turtle",6,947,302,301,728,368,250,280],["Puffer Pals",320,947,301,301,572,391,258,283],["Stingray Star",633,947,302,301,544,303,240,251],["Narwhal King",947,947,301,301,545,423,255,269]]},{"name":"Storybook magic","poses":[["Teapot Traveller",6,6,302,302,590,383,290,318],["Clockmaker",320,6,301,302,545,401,312,340],["Potion Pupil",633,6,302,302,576,381,290,322],["Mushroom Bard",947,6,301,302,556,395,291,322],["Gingerbread Chef",320,320,301,301,565,364,287,309],["Caramel Wizard",947,320,301,301,596,368,283,309],["Tiny Genie",6,633,302,302,579,320,247,272],["Moon Rabbit",320,633,301,302,581,316,262,286],["Forest Sprite",633,633,302,302,651,333,225,261],["Pumpkin Carriage",947,633,301,302,570,290,233,261],["Quill Poet",6,947,302,301,622,391,268,298],["Cloud Shepherd",320,947,301,301,544,334,273,298],["Snow Sorcerer",633,947,302,301,535,352,265,298],["Magic Carpet",947,947,301,301,718,353,233,266]]}];
 const poseMode=()=>S?.kind==='pose';
 const poseRow=()=>poseGroups[S.group].poses[S.index];
 const poseAssets=new Map(),poseErrors=new Set();
@@ -131,9 +131,11 @@ sampleFace.src='data:image/webp;base64,UklGRtQVAABXRUJQVlA4IMgVAABwdgCdASrOAOIAP
 function poseSheet(group){
  if(!poseAssets.has(group)&&!poseErrors.has(group)){
   const im=new Image();
+  // Cap decoded artwork on low-memory phones.
+  while(poseAssets.size>=3)poseAssets.delete(poseAssets.keys().next().value);
   poseAssets.set(group,im);
   im.onload=()=>{if(poseMode()&&S.group===group)ui()};
-  im.onerror=()=>{poseErrors.add(group);poseAssets.delete(group);if(poseMode()&&S.group===group)ui()};
+  im.onerror=()=>{if(poseAssets.get(group)!==im)return;poseErrors.add(group);poseAssets.delete(group);if(poseMode()&&S.group===group)ui()};
   const local=window.localPoses?.[group];
   if(!local)im.crossOrigin='anonymous';
   im.src=local||I.base+'studio/poses/set-'+group+'.webp';
@@ -163,6 +165,26 @@ function paintFace(a){
  if(sheet)paintPose(c,a.width,sheet,poseRow(),img||sampleFace,img?S.photo:null);
  else{c.fillStyle='#f6efe6';c.fillRect(0,0,a.width,a.height);c.textAlign='center';c.fillStyle='#66513d';c.font='16px system-ui';c.fillText(poseErrors.has(S.group)?'Could not load poses':'Loading poses…',a.width/2,a.height/2)}
 }
+const poseIndex=poseGroups.flatMap((group,g)=>group.poses.map(([name],i)=>({g,i,name,category:group.name})));
+function choosePose(group,index){
+ snap();S.group=group;S.index=index;tab='150 poses';ui();$('panel').scrollTop=0
+}
+function findPose(){
+ const input=el('input',{type:'text',placeholder:'Name, theme or number',ariaLabel:'Search all 150 poses'});
+ const results=el('div',{style:'overflow:auto;display:grid;gap:6px;min-height:80px'});
+ const close=()=>$('ask').style.display='none';
+ const filter=()=>{
+  const query=input.value.toLowerCase().trim();
+  const matches=[];
+  poseIndex.forEach(({g,i,name,category},j)=>{
+   if(query && String(j+1)!==query && !(name+' '+category).toLowerCase().includes(query))return;
+   matches.push(btn((j+1)+' · '+name+'  /  '+category,()=>{close();choosePose(g,i)},g===S.group&&i===S.index,{style:'text-align:left;font-size:14px'}))
+  });
+  results.replaceChildren(...(matches.length?matches:[sub('No match. Try dragon, flower or 51.')]))
+ };
+ input.oninput=filter;
+ ask(row(input,btn('Close',close)),results);filter();input.focus()
+}
 function faceControls(p){
  const sheet=poseSheet(S.group);
  if(poseErrors.has(S.group))p.append(btn('Retry loading poses',()=>{poseErrors.delete(S.group);ui()}));
@@ -177,16 +199,16 @@ function faceControls(p){
   return;
  }
  const list=el('select',{ariaLabel:'Pose collection',style:'flex:1;min-width:0;max-width:100%'});
- poseGroups.forEach(({name,poses},n)=>list.append(el('option',{value:n,textContent:name+' ('+poses.length+')'})));
+ poseGroups.forEach(({name,poses},n)=>list.append(el('option',{value:n,textContent:(n>=6?'✦ ':'')+name+' ('+poses.length+')'})));
  list.value=S.group;
- list.onchange=()=>{snap();S.group=+list.value;S.index=0;ui();$('panel').scrollTop=0};
- p.append(row(list,btn(img?'Adjust face':'Choose photo',()=>{if(!img)pick(false);else{tab='Fit face';ui()}},undefined,{className:'main'})));
+ list.onchange=()=>choosePose(+list.value,0);
+ p.append(row(list,btn('Find',findPose),btn(img?'Adjust face':'Choose photo',()=>{if(!img)pick(false);else{tab='Fit face';ui()}},undefined,{className:'main'})));
  const d=el('div',{className:'pose-strip'});
- if(!img)p.append(sub('AI sample · Choose a front-facing close-up, then drag and pinch to fit.'));
+ p.append(sub(img?'Scroll sideways to try another pose.':'AI sample · Choose a front-facing close-up.'));
  poseGroups[S.group].poses.forEach((r,i)=>{
   const thumb=mk(180,180);
-  if(sheet)paintPose(thumb.getContext('2d'),180,sheet,r,sampleFace,null);
-  const b=el('button',{className:'tile'+(i===S.index?' on':''),ariaPressed:String(i===S.index),onclick:()=>{snap();S.index=i;ui()}},thumb,el('span',{textContent:r[0]}));
+  if(sheet)paintPose(thumb.getContext('2d'),180,sheet,r,img||sampleFace,img?S.photo:null);
+  const b=el('button',{className:'tile'+(i===S.index?' on':''),ariaPressed:String(i===S.index),onclick:()=>choosePose(S.group,i)},thumb,el('span',{textContent:(poseIndex.findIndex(q=>q.g===S.group&&q.i===i)+1)+' · '+r[0]}));
   d.append(b);
  });
  p.append(d);
@@ -251,7 +273,7 @@ Design(p){p.append(row(...[['stickers','Stickers'],['magazine','Magazine'],['alb
 Month(p){const d=el('div',{className:'grid',style:'grid-template-columns:repeat(6,1fr)'});for(let i=0;i<12;i++)d.append(btn(String(i+1)+(imgs[i]?' ✓':''),()=>{sel=i;ui()},sel===i));p.append(d);const s=S.slots[sel];if(!s)return p.append(sub('Tap a month to change its photo.'));p.append(row(btn(imgs[sel]?'Change photo':'Choose photos',()=>pick(false,true)),...(imgs[sel]?[btn('Remove',()=>{snap();imgs[sel]=raws[sel]=null;S.slots[sel]={ref:null,x:0,y:0,s:1,memo:s.memo};ui()})]:[])));if(imgs[sel])p.append(slide('Size',.5,4,()=>s.s,v=>s.s=v));
  const i=el('input',{type:'text',maxLength:32,value:s.memo,placeholder:'e.g. 7.2 kg · first tooth',ariaLabel:'Note for this month',onfocus:()=>snap(),oninput:()=>{s.memo=i.value;draw()}});p.append(row(el('label',{textContent:'Note'}),i),sub('Pick several photos to fill the months in order from here.'))}};
 function picked(p){const it=S.items[sel];if(!it)return;p.append(slide('Size',.2,4,()=>it.s,v=>it.s=v),slide('Turn',-3.14,3.14,()=>it.r,v=>it.r=v),row(btn('Bring to front',()=>{snap();S.items.push(S.items.splice(sel,1)[0]);sel=S.items.length-1;ui()}),btn('Remove',()=>{snap();S.items.splice(sel,1);sel=-1;ui()})))}
-function ui(){if(!S)return;$('panel').classList.toggle('faces',poseMode());const names=poseMode()?['50 poses','Fit face']:poster()?['Design','Month']:['Photo','Scene','Dress up','Stickers','Text'];if(!names.includes(tab))tab=names[0];if(tab!=='Photo'||S.frame!=='cut')brush=0;
+function ui(){if(!S)return;$('panel').classList.toggle('faces',poseMode());const names=poseMode()?['150 poses','Fit face']:poster()?['Design','Month']:['Photo','Scene','Dress up','Stickers','Text'];if(!names.includes(tab))tab=names[0];if(tab!=='Photo'||S.frame!=='cut')brush=0;
  $('tabs').replaceChildren(...names.map(n=>btn(n,()=>{tab=n;ui();$('panel').scrollTop=0},tab===n)));const y=$('panel').scrollTop;$('panel').replaceChildren();if(poseMode())faceControls($('panel'));else TOOLS[tab]($('panel'));$('panel').scrollTop=y;
  const ready=poseMode()?!!img&&!!poseSheet(S.group):poster()?imgs.some(Boolean):!!img;$('bar').replaceChildren(btn('Undo',undo,undefined,{disabled:!hist.length||busy}),btn('Share',()=>send('share'),undefined,{disabled:!ready||busy}),btn(busy?'Please wait…':poster()?'Save poster':'Save',()=>poster()?send('save'):dest(),undefined,{className:'main',disabled:!ready||busy}));if(busy)document.querySelectorAll('#panel button').forEach(b=>b.disabled=true);draw()}
 /* ---------- save ---------- */
@@ -264,8 +286,8 @@ const load=(src,max)=>new Promise((ok,no)=>{const i=new Image();if(/^https?:/.te
 window.kobbi=async m=>{try{
  if(m.t==='init'){I=m;for(const k in m.theme||{})document.documentElement.style.setProperty('--'+k,m.theme[k]);document.documentElement.style.setProperty('--pad',(m.pad||0)+'px');hist=[];sel=-1;img=mask=cache=null;
   if(m.mode==='pose'){
-   S={v:1,kind:'pose',group:0,index:0,items:[],month:m.month,photo:{x:0,y:0,s:1.7,r:0}};
-   tab='50 poses';ui()
+   S={v:1,kind:'pose',group:6,index:0,items:[],month:m.month,photo:{x:0,y:0,s:1.7,r:0}};
+   tab='150 poses';ui()
   }else if(m.mode==='poster'){S=m.state||{v:1,kind:'poster',layout:'stickers',tone:0,lang:0,name:m.name,slots:Array.from({length:12},(_,i)=>{const p=m.months.find(x=>x.m===i+1);return{ref:p?p.ref:null,x:0,y:0,s:1,memo:''}})};imgs=Array(12).fill(null);raws=Array(12).fill(null);tab='Design';ui();let bad=0;await Promise.all(S.slots.map(async(s,i)=>{const u=m.urls[i];if(u)try{imgs[i]=await load(u,900)}catch(_){bad++}}));if(bad)say(bad+" photo"+(bad>1?'s':'')+" couldn't load. Check your connection");else if(!imgs.some(Boolean))say('No monthly portraits yet. Tap a month to add photos');ui()}
   else{S={v:1,kind:'scene',bg:m.month%SCENES.length,frame:'arch',photo:{x:0,y:0,s:1,r:0},shadow:true,edge:true,month:m.month,items:[{k:'text',v:mtext(m.month),f:0,c:'#3F3127',x:540,y:1262,s:1,r:0}]};tab='Photo';ui()}}
  if(m.t==='photo'){if(poster()){const i=(sel<0?0:sel)+(m.i||0);if(i>11)return;if(!m.i)snap();imgs[i]=await load(m.data,900);raws[i]=m.data;S.slots[i]={ref:null,x:0,y:0,s:1,memo:S.slots[i].memo};ui()}else{const a=await load(m.data,1200);snap();img=a;mask=cache=null;S.photo={x:0,y:0,s:1,r:0};if(poseMode()){S.photo.s=1.7;tab='Fit face'}if(S.frame==='cut')S.frame='arch';sel=-1;ui()}}

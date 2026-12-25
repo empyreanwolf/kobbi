@@ -56,7 +56,7 @@ export function GalleryPanel() {
         <ListRow icon="🎁" title="Birthday keepsakes" sub="Acrylic album, monthly rug, peekaboo and first birthday choice cards"
           onPress={() => window.open('/keepsakes.html', '_blank', 'noopener,noreferrer')} />
       )}
-      <ListRow testID="gallery-studio" icon="🎨" title="Baby Studio" sub="50 face poses, scenes, costumes and first-year posters" onPress={() => nav.push('studio')} />
+      <ListRow testID="gallery-studio" icon="🎨" title="Baby Studio" sub="150 face poses, scenes, costumes and first-year posters" onPress={() => nav.push('studio')} />
       <T sub size={12}>Empty months aren't missing tasks. Nothing here is shared with the community.</T>
       <Row>
         <Btn label="Year-one collection" kind="soft" style={{ flex: 1 }} onPress={() => nav.push('exportMemories')} />
