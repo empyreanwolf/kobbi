@@ -291,7 +291,139 @@ async function keepsakes(config,local){
  root.innerHTML="<style>\nhtml,body{margin:0;height:100%;overflow:auto;background:#f6f1ea}\n#ke{display:flex;flex-direction:column;width:100%;max-width:680px;margin:auto;height:100%;min-height:520px;font:14px system-ui;color:#52392f}\n#ke section{padding:9px;display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:center}\n#ke button,#ke select,#ke input:not([type=checkbox]){font:inherit;box-sizing:border-box;background:white;border:1px solid #ded0c4;border-radius:12px;color:inherit;min-width:0;padding:8px;height:40px;flex:1}\n#ke button{cursor:pointer;white-space:nowrap}\n#ke button:disabled{opacity:.55}\n#ke button[aria-pressed=true],#ke .primary{color:white;background:#694839}\n#ke main{flex:1;min-height:160px;text-align:center}\n#ke canvas{display:inline-block;position:static;width:100%;height:100%;object-fit:contain;touch-action:none}\n#ke small{display:block;width:100%;text-align:center;font-size:12px}\n#ke label{display:flex;flex:1;align-items:center;gap:6px}\n#ke [hidden]{display:none!important}\n#ke .line{display:flex;width:100%;gap:5px}\n#ke input[type=range]{accent-color:#704e3a;width:100%;padding:0}\n</style><div id=\"ke\"><section><div class=\"line\" id=\"modes\"></div><div class=\"line\"><input id=\"kid\" maxlength=\"32\" aria-label=\"Baby name\" placeholder=\"Name\" value=\"Mika\"><input id=\"days\" aria-label=\"Occasion\" maxlength=\"30\" value=\"200 days\"><input id=\"word\" aria-label=\"Card title\" maxlength=\"24\"><select id=\"view\" aria-label=\"Layout\"><option>Full set</option><option>Single</option></select></div></section>\n<main><canvas id=\"print\"></canvas></main><section>\n<small id=\"hint\" role=\"status\">Loading artwork…</small>\n<div class=\"line\"><select id=\"slot\" aria-label=\"Photo slot\"></select><button id=\"one\">Photo</button><button id=\"many\">Add up to 12</button></div>\n<div class=\"line\"><label>Zoom<input type=\"range\" id=\"zoom\" min=\"0.55\" max=\"6\" step=\".01\" value=\"1\"></label><button id=\"reset\">Reset fit</button></div>\n<label id=\"cutlabel\"><input id=\"cut\" type=\"checkbox\">Full cutout PNG</label><button class=\"primary\" id=\"out\" disabled>Save</button><button id=\"shareIt\" disabled>Share</button>\n<input type=\"file\" id=\"file\" accept=\"image/*\" hidden></section></div>";
  const $=id=>root.getElementById(id),title=$('kid'),milestone=$('days'),cut=$('cut'),canvas=$('print'),slot=$('slot'),file=$('file'),zoom=$('zoom'),hint=$('hint');
  const bounds={"rug":[[3,3,356,356,201,67,49,59],[365,3,356,356,201,61,49,59],[727,3,356,356,203,63,50,59],[3,365,356,356,215,62,51,59],[365,365,356,356,207,60,50,59],[727,365,356,356,215,61,50,58],[3,727,356,356,213,61,52,59],[365,727,356,356,207,62,51,58],[727,727,356,356,210,55,51,60],[3,1089,356,356,214,60,52,60],[365,1089,356,356,209,63,51,60],[727,1089,356,356,221,63,51,60]],"dolls":[[3,1,356,313,62,79,115,104],[365,1,356,313,58,87,111,99],[727,1,356,313,52,83,107,99],[1089,1,356,313,58,83,111,102],[3,316,356,378,107,90,129,100],[365,316,356,378,104,92,131,96],[727,316,356,378,108,76,132,111],[1089,316,356,378,106,79,133,110],[3,696,356,389,110,92,125,98],[365,696,356,389,101,75,135,115],[727,696,356,389,108,93,136,102],[1089,696,356,389,109,101,123,101]],"peek":[[3,3,1116,1396,116,284,843,825]]},words='Money Book Pencil Music Art Camera Ball Chef Plane Doctor Nature Star'.split(' '),assets={},photos=Array(12).fill(null),fit=[];
+ const designs=[
+ ['Around the Sun','My first year',12],['Sunday Gazette','My first smile',1],['Daisy Chain','Six months',6],['First Flight','First holiday',1],
+ ['Tiny Tracks','My favourite song',1],['Patchwork Year','Twelve months',12],['Berry Basket','First tastes',3],['Film Diary','A day with you',4],
+ ['Little Express','My first steps',3],['Star Map','My first year',12],['Love Letter','100 days',1],['Birthday Bakery','One today',1],
+ ['Secret Garden','In full bloom',1],['Laundry Day','Then and now',2],['Postage Parade','First adventures',6],['Rainbow Steps','Watch me grow',4],
+ ['Bear Hug','My first cuddle',1],['Mini Museum','First memories',5],['Up & Away','Nine months',1],['Mood Booth','One little face',6]
+];
+let hits=[];
+const notes=designs.map(d=>d[1]);
+function art(c,id,n){
+ const [design,note,total]=designs[id],kid=title.value.trim()||'Baby',occasion=notes[id],a=c.getContext('2d');
+ c.width=1500;c.height=1875;a.scale(2.5,2.5);hits=[];
+ const paper='#fff9e9',ink='#432f28',navy='#203852',red='#be493b',gold='#efb442',sage='#628571',rose='#f3b3a5',sky='#b9d8e0',lilac='#c8bade',pi=Math.PI;
+ const colors=[red,gold,sage,rose,sky,lilac];
+ function box(x,y,w,h,f,r=0){a.fillStyle=f;a.beginPath();if(a.roundRect)a.roundRect(x,y,w,h,r);else a.rect(x,y,w,h);a.fill()}
+ function dot(x,y,r,f){a.fillStyle=f;a.beginPath();a.arc(x,y,r,0,2*pi);a.fill()}
+ function line(x,y,X,Y,f=ink,w=2){a.strokeStyle=f;a.lineWidth=w;a.beginPath();a.moveTo(x,y);a.lineTo(X,Y);a.stroke()}
+ function txt(s,x,y,z,f=ink,font='italic',w=520){a.fillStyle=f;a.font=font+' '+z+'px '+(font.includes('sans')?'sans-serif':'Georgia,serif');a.textAlign='center';a.fillText(s,x,y,w)}
+ const tag=(s,x,y,z=15,f=ink,w=510)=>txt(String(s).toUpperCase(),x,y,z,f,'bold',w);
+ function flower(x,y,r,f,center=gold){for(let j=0;j<8;j++)dot(x+.66*r*Math.cos(j*pi/4),y+.66*r*Math.sin(j*pi/4),.36*r,f);dot(x,y,r*.34,center)}
+ function spark(x,y,r,f){a.fillStyle=f;a.beginPath();for(let j=0;j<8;j++){let R=j%2?r*.29:r;a.lineTo(x+R*Math.cos(j*pi/4),y+R*Math.sin(j*pi/4))}a.fill()}
+ function grid(f,s=25){for(let x=0;x<750;x+=s){line(x,0,x,750,f,1);line(0,x,600,x,f,1)}}
+ function pic(i,x,y,w,h=w,r=w/2,b=4,f=paper){
+  const idx=total===1?n:i,key=photos[idx]?idx:photos.findIndex(Boolean),im=photos[key]||assets.portraits;
+  const p=flatFit[idx]||flatFit[key]||{x:0,y:0,z:1};
+  const sample=id===13&&i===1?11:id===6?i+4:id===8?i+9:i;
+  const sw=key<0?im.width/3:im.width,sh=key<0?im.height/4:im.height;
+  const sx=key<0?sample%3*sw:0,sy=key<0?Math.floor(sample/3)*sh:0;
+  const scale=Math.max(w/(sw-4),h/(sh-4))*p.z;
+  hits.push({idx,x,y,w,h});a.save();
+  box(x-w/2-b,y-h/2-b,w+2*b,h+2*b,f,r+b);
+  box(x-w/2,y-h/2,w,h,paper,r);a.clip();
+  a.drawImage(im,sx+2,sy+2,sw-4,sh-4,x+w*p.x-(sw-4)*scale/2,y+h*p.y-(sh-4)*scale/2,(sw-4)*scale,(sh-4)*scale);
+  a.restore()
+ }
+ const bg=f=>box(0,0,600,750,f),num=i=>String(i+1).padStart(2,'0');
+ const dots=(y,f)=>{for(let i=0;i<28;i++)dot(30+20*i,y,3,f)};
+ bg(paper);
+ switch(id){
+ case 0:
+  bg('#f6e9ce');txt(kid,300,84,67,ink,'italic bold');tag(occasion,300,121,17,red);
+  for(let i=0;i<32;i++){let u=i*pi/16;line(300+82*Math.cos(u),411+82*Math.sin(u),300+124*Math.cos(u),411+124*Math.sin(u),gold,5)}
+  dot(300,411,77,gold);dot(274,400,5,ink);dot(326,400,5,ink);a.beginPath();a.arc(300,418,21,0,pi);a.strokeStyle=ink;a.lineWidth=3;a.stroke();
+  for(let i=0;i<12;i++){let u=i*pi/6-pi/2,x=300+214*Math.cos(u),y=411+214*Math.sin(u);pic(i,x,y,93);dot(x,y+44,14,red);tag(num(i),x,y+49,13,paper)}
+  break;
+ case 1:
+  line(32,33,568,33,ink,4);txt('The Sunday Baby',300,107,69,ink,'bold');line(32,124,568,124);
+  tag('FAMILY EDITION     •     '+kid+'     •     VOL. 01',300,150);line(32,162,568,162);
+  pic(6,300,377,528,390,0,1,ink);txt(occasion,300,650,60,ink,'italic bold');dots(685,ink);tag('GOOD NEWS FROM HOME',300,721,13);break;
+ case 2:
+  bg('#e1e8d0');txt(kid,300,99,68,sage,'italic bold');tag(occasion,300,138,17,sage);
+  for(let i=0;i<6;i++){let x=130+i%3*170,y=290+Math.floor(i/3)*224+(i%3===1?42:0);line(x,y,x,730,sage,6);flower(x,y,89,i%2?paper:rose);pic(i,x,y,111,111,60,3,gold)}
+  box(0,679,600,71,sage);tag('GROWING TOGETHER',300,723,17,paper);break;
+ case 3:
+  bg('#86b7c8');grid('#ffffff35',35);box(40,46,520,658,paper,24);box(40,46,520,90,navy,20);tag('LITTLE AIRWAYS     /     BOARDING PASS',300,101,21,paper);
+  pic(10,300,318,274,310,135,9,sky);dot(40,531,22,'#86b7c8');dot(560,531,22,'#86b7c8');dots(531,navy);
+  txt(kid,300,602,54,navy,'bold',460);tag(occasion,300,637,18,red,455);for(let i=0;i<85;i++)box(90+i*5,655,(i*i%7)%4+1,24,navy);break;
+ case 4:
+  bg('#e99069');tag('SIDE A    •    FAMILY RECORDS',300,60,18,ink);txt(kid,300,137,73,ink,'italic bold');
+  dot(300,403,236,'#262526');for(let r=155;r<233;r+=7){a.beginPath();a.arc(300,403,r,0,pi*2);a.strokeStyle='#494443';a.lineWidth=1.4;a.stroke()}
+  pic(5,300,403,260,260,140,15,gold);spark(92,229,40,paper);spark(518,560,27,paper);txt(occasion,300,708,46,ink,'bold');break;
+ case 5:
+  bg('#ead2b4');grid('#fff7e9aa',12);box(22,24,556,702,paper,14);txt(kid,300,95,56);tag(occasion,300,127,16,red);
+  for(let i=0;i<12;i++){let x=112+i%4*125,y=239+Math.floor(i/4)*174;box(x-60,y-82,120,164,colors[(i+Math.floor(i/4))%6],9);a.setLineDash([4,4]);a.strokeStyle=paper;a.lineWidth=2;a.stroke();a.setLineDash([]);pic(i,x,y-12,97,108,46,2);tag(num(i),x,y+59,17,ink)}
+  dots(692,red);break;
+ case 6:
+  bg('#fff3df');for(let i=0;i<600;i+=44){box(i,0,22,750,'#d2504025');box(0,i,600,22,'#d2504025')}
+  box(32,53,536,644,paper,160);txt(kid,300,157,68,red,'italic bold');tag(occasion,300,193,20,sage);
+  for(let i=0;i<3;i++){let x=[185,415,300][i],y=i===2?541:338;dot(x,y,105,red);pic(i,x,y,184);for(let j=-1;j<=1;j++)line(x,y-94,x+j*31,y-127+Math.abs(j)*12,sage,15)}
+  break;
+ case 7:
+  bg('#272727');for(let i=0;i<24;i++)for(let x of [15,558])box(x,i*32,27,18,paper,3);
+  txt(kid,300,88,62,paper,'italic');for(let i=0;i<4;i++){let x=181+238*(i%2),y=241+262*(i>>1);pic(i,x,y,217,221,0,0);tag('FRAME  '+num(i),x,y+131,12,gold)}
+  tag(occasion,300,702,24,paper);break;
+ case 8:
+  bg(sky);for(let i=0;i<7;i++)dot(i*98,245+25*Math.cos(i*3),68,paper);
+  txt(kid,300,105,70,navy,'bold');tag(occasion,300,149,19,navy);dot(80,328,135,sage);dot(525,343,132,sage);box(0,393,600,357,'#b2c598');
+  for(let i=0;i<3;i++){let x=110+190*i;box(x-91,352,182,204,[red,navy,gold][i],19);pic(i,x,431,139,132,33);tag(num(i),x,535,20,paper);for(let j of [-51,51]){dot(x+j,561,29,ink);dot(x+j,561,13,paper)}}
+  line(0,591,600,591,ink,9);tag('THE LITTLE EXPRESS',300,680,24,navy);break;
+ case 9:
+  bg('#1e2e49');for(let i=0;i<100;i++)spark(i*179%600,i*i*79%749,3+i%7,'#ffdc96');
+  txt(kid,300,88,66,paper);tag(occasion,300,126,18,gold);
+  for(let i=0;i<12;i++){let x=(i%3)*179+115,y=206+141*Math.floor(i/3)+Math.sin(i*4)*26; if(i%3<2)line(x,y,x+179,206+141*Math.floor(i/3)+Math.sin((i+1)*4)*26,gold);if(i<9&&i%3===(Math.floor(i/3)%2?0:2))line(x,y,x,y+141,gold);pic(i,x,y,93,93,48,3,gold);tag(num(i),x,y+66,14,paper)}
+  break;
+ case 10:
+  bg('#edc4be');grid('#ffffff4d',40);box(44,214,512,459,'#ca7364',15);box(78,62,444,498,paper,6);txt('Dear '+kid+',',300,137,58,red,'italic',400);pic(6,300,340,331,328,12);
+  for(let j of [0,1]){a.fillStyle=j?'#ed9c8c':'#f4a999';a.beginPath();a.moveTo(44+j*512,262);a.lineTo(556-j*512,673);a.lineTo(44+j*512,673);a.fill()}
+  dot(300,496,41,red);txt('♥',300,510,40,paper,'normal');txt(occasion,300,619,45,ink,'italic',440);break;
+ case 11:
+  bg('#fff0cc');for(let i=0;i<50;i++)spark((i*149)%600,i*i*31%750,10,colors[i%5]);txt(kid,300,103,73,ink,'bold');
+  box(246,595,108,75,sky);box(99,655,402,26,sky,13);box(83,359,434,244,rose,36);for(let x=100;x<=500;x+=50)dot(x,380,33,paper);
+  pic(11,300,352,287,287,145,11,paper);for(let x of [150,450]){box(x-11,261,22,99,red);dot(x,236,18,gold)}
+  txt(occasion,300,568,48,ink,'italic bold',415);break;
+ case 12:
+  bg('#2e5c4e');box(85,58,430,649,'#ebd3ab',214);box(95,68,410,629,paper,204);
+  pic(4,300,315,352,412,176,3,sage);txt(kid,300,586,56,sage,'italic bold',325);tag(occasion,300,625,15,ink,260);
+  for(let j of [-1,1])for(let i=0;i<7;i++){let x=300+j*(219+30*Math.sin(i*2)),y=125+i*86;flower(x,y,28+i%3*5,[rose,gold,paper][i%3],red)}break;
+ case 13:
+  bg('#c8dfec');dot(483,115,57,'#ffce72');txt(kid,290,130,64,navy,'italic bold',365);line(0,198,600,245,ink,4);
+  for(let i=0;i<2;i++){let x=164+i*272,y=365+i*21;box(x-123,y-153,246,333,paper);pic(i,x,y-15,225,249,2,0);tag(i?'NOW':'THEN',x,y+154,19,navy);for(let j of [-73,73])box(x+j-8,y-178,16,50,'#ba8050',5)}
+  for(let i=0;i<7;i++)dot(i*100,728,128,paper);txt(occasion,300,683,51,navy);break;
+ case 14:
+  bg('#f0e1c9');txt(kid,300,76,56,ink,'italic bold');tag(occasion,300,111,16,red);
+  for(let i=0;i<6;i++){let x=175+250*(i%2),y=230+190*(i>>1);box(x-111,y-84,222,169,paper);for(let j=0;j<12;j++)for(let sign of [-1,1])dot(x-99+j*18,y+sign*84,5,'#f0e1c9');
+   box(x-100,y-73,200,147,colors[i]);pic(i,x-19,y,138,126,0,2);tag(num(i),x+72,y-33,23,ink);tag('AIR',x+72,y+56,11,ink)}
+  break;
+ case 15:
+  bg('#ffeedf');for(let i=0;i<6;i++){a.beginPath();a.arc(300,356,320-i*43,pi,2*pi);a.strokeStyle=[red,rose,gold,sage,sky,lilac][i];a.lineWidth=44;a.stroke()}
+  txt(kid,300,359,42,ink,'italic bold',210);
+  for(let i=0;i<4;i++){let x=89+i*141,y=590-42*i;box(x-67,y-17,134,700-y,colors[i],9);pic(i,x,y-36,117);tag(num(i),x,y+67,21,ink)}
+  tag(occasion,300,724,20,ink);break;
+ case 16:
+  bg('#ebddcb');grid('#ffffff7d',28);for(let x of [135,465]){dot(x,215,95,'#a2704e');dot(x,215,64,'#edb4a5')}
+  dot(300,375,254,'#b98256');pic(8,300,361,395,395,210,12,'#f8dfbc');box(64,559,472,145,paper,70);txt(kid,300,622,51,ink,'italic bold',355);tag(occasion,300,668,18,ink,355);break;
+ case 17:
+  bg('#ede9df');box(30,31,540,689,'#fffdf7');tag('THE MINI MUSEUM',300,91,18,ink);txt(kid,300,163,65,ink,'italic bold');
+  for(let i=0;i<5;i++){let x=[139,300,461,211,389][i],y=[302,302,302,518,518][i];box(x-75,y-90,150,180,ink);pic(i,x,y,122,151,0,8,paper);tag('Fig. '+num(i),x,y+112,13,ink)}
+  line(67,655,533,655);txt(occasion,300,696,32);break;
+ case 18:
+  bg('#bfdfe2');for(let i=0;i<20;i++)spark(i*127%600,i*97%620,11,paper);
+  for(let x of [202,398])line(x,415,300+(x-300)*.55,544,ink,4);
+  dot(300,270,217,red);for(let i=0;i<18;i++)dot(300+203*Math.cos(i*pi/9),270+203*Math.sin(i*pi/9),10,gold);
+  pic(9,300,270,345,345,173,6,paper);box(221,514,158,80,'#ba7849',14);box(213,505,174,23,'#905234',9);
+  for(let i=0;i<8;i++)dot(i*92,740+34*Math.sin(i),139,paper);txt(kid,300,659,58,navy,'italic bold');tag(occasion,300,704,18,navy);break;
+ case 19:
+  bg('#fbc75c');txt(kid,300,93,76,ink,'italic bold');tag(occasion,300,134,17,ink);
+  for(let i=0;i<6;i++){let x=122+i%3*178,y=298+266*Math.floor(i/3);box(x-84,y-118,168,244,[paper,rose,sky,lilac,paper,'#bad7ad'][i],80);pic(i,x,y-15,148,159,74,0);tag(num(i),x,y+94,19,ink)}
+  break;
+ }
+}
+ const flatFit=[];
  function render(c,mode,n,solo){
+ if(mode>=4)return art(c,mode-4,n);
  const cards=mode===3,album=mode===0,rug=mode===1,peek=mode===2;
  const W=solo?900:1200,H=solo?(cards?1125:900):peek?1500:cards?2000:1600;
  c.width=W;c.height=H;
@@ -353,44 +485,59 @@ async function keepsakes(config,local){
  }
 }
  const send=m=>{if(!local)post(m)};
- let mode=0,n=0,ready=false,start=0,drag=null,frame=0;
- const single=()=>mode!==2&&$('view').selectedIndex===1;
- const current=()=>fit[n]||fit[photos.findIndex(Boolean)]||{x:0,y:0,z:1};
- const names=['Album','Rugs','Peekaboo','Cards'];
+ let mode=4,n=0,ready=false,start=0,drag=null,frame=0;
+ const single=()=>mode<4&&mode!==2&&$('view').selectedIndex===1;
+ const positions=()=>mode>=4?flatFit:fit;const current=()=>positions()[n]||positions()[photos.findIndex(Boolean)]||{x:0,y:0,z:1};
+ const names=['Album','Rugs','Peekaboo','Cards',...designs.map(d=>d[0])];
  if(!local)title.value=config.name||'';
  for(let i=0;i<12;i++)slot.add(new Option('Slot '+(i+1),i));
- names.forEach((name,j)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{mode=j;refresh()};$('modes').append(b)});
+ const menu=document.createElement('select');
+ menu.setAttribute('aria-label','Choose a milestone design');
+ for(let j=0;j<24;j++){
+  const k=(j+4)%24;
+  menu.add(new Option((j<20?String(j+1).padStart(2,'0')+' · ':'Classic · ')+names[k],k));
+ }
+ $('modes').append(menu);
+ let peekNote=milestone.value;
+ menu.onchange=()=>{mode=+menu.value;n=0;milestone.value=mode>=4?notes[mode-4]:peekNote;refresh()};
  function refresh(){
-  [...$('modes').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)));
-  $('view').hidden=mode===2;milestone.hidden=mode!==2;title.hidden=mode===1;
-  $('cutlabel').hidden=mode===1||mode===2;
+  $('view').hidden=mode===2||mode>=4;milestone.hidden=mode<4&&mode!==2;title.hidden=mode===1;
+  $('cutlabel').hidden=mode===1||mode===2||mode>=4;
   $('word').hidden=mode!==3;$('word').value=words[n];
+  const total=mode>=4?designs[mode-4][2]:12;
+  const limit=total===1?12:total;
+  if(n>=limit)n=0;
   slot.selectedIndex=n;zoom.value=current().z;
-  [...slot.options].forEach((o,i)=>o.textContent=(mode===3?words[i]:'Month '+(i+1))+(photos[i]?' ✓':''));
+  [...slot.options].forEach((o,i)=>{o.hidden=o.disabled=i>=limit;o.textContent=(mode===3?words[i]:(mode>=4?'Photo ':'Month ')+(i+1))+(photos[i]?' ✓':'')});
   if(!ready)return;
-  hint.textContent=(photos.some(Boolean)?'Empty slots reuse the first photo. ':'Sample • Add a close-up. ')+'Drag to centre. '+(single()||mode===2?'':'Tap a picture to select.');
+  hint.textContent=(photos.some(Boolean)?'Empty slots reuse the first photo. ':'Sample • Add a close-up. ')+'Drag to centre. '+(single()||mode===2||total===1?'':'Tap a picture to select.');
   $('out').disabled=$('shareIt').disabled=!local&&!photos.some(Boolean);
   cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>render(canvas,mode,n,single()))
  }
  function change(){send({t:'dirty'});refresh()}
  slot.onchange=()=>{n=slot.selectedIndex;refresh()};
- $('view').onchange=refresh;title.oninput=milestone.oninput=cut.onchange=change;
+ $('view').onchange=refresh;title.oninput=cut.onchange=change;milestone.oninput=()=>{if(mode>=4)notes[mode-4]=milestone.value;else peekNote=milestone.value;change()};
  $('word').oninput=()=>{words[n]=$('word').value;change()};
- zoom.oninput=()=>{fit[n]={...current(),z:+zoom.value};change()};
- $('reset').onclick=()=>{fit[n]={x:0,y:0,z:1};change()};
+ zoom.oninput=()=>{positions()[n]={...current(),z:+zoom.value};change()};
+ $('reset').onclick=()=>{positions()[n]={x:0,y:0,z:1};change()};
  canvas.onpointerdown=e=>{
   if(!ready)return;
   const r=canvas.getBoundingClientRect(),k=Math.min(r.width/canvas.width,r.height/canvas.height);
   const x=(e.clientX-r.left-r.width/2)/k+canvas.width/2,y=(e.clientY-r.top-r.height/2)/k+canvas.height/2;
   if(x<0||x>=canvas.width||y<0||y>=canvas.height)return;
-  if(!single()&&mode!==2){
+  let scale;
+  if(mode>=4){
+   const hit=hits.find(q=>Math.abs(x/2.5-q.x)<=q.w/2&&Math.abs(y/2.5-q.y)<=q.h/2);
+   if(!hit)return;
+   n=hit.idx;scale=2.5*hit.w;refresh()
+  }else if(!single()&&mode!==2){
    const j=mode===0?Math.floor((y-300)/392)*4+Math.floor((x-74)/263):Math.floor(y/(mode===3?500:400))*3+Math.floor(x/400);
    if(j<0||j>11)return;n=j;refresh()
   }
-  canvas.setPointerCapture(e.pointerId);drag={l:e.clientX,t:e.clientY,p:current(),scale:k*(mode===2?900:single()?500:180)}
+  canvas.setPointerCapture(e.pointerId);drag={l:e.clientX,t:e.clientY,p:current(),scale:k*(scale||(mode===2?900:single()?500:180))}
  };
  canvas.onpointermove=e=>{if(!drag)return;
-  fit[n]={...drag.p,x:drag.p.x+(e.clientX-drag.l)/drag.scale,y:drag.p.y+(e.clientY-drag.t)/drag.scale};change()
+  positions()[n]={...drag.p,x:drag.p.x+(e.clientX-drag.l)/drag.scale,y:drag.p.y+(e.clientY-drag.t)/drag.scale};change()
  };
  canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
  const read=url=>new Promise((ok,no)=>{const im=new Image();if(/^https?:/.test(url))im.crossOrigin='anonymous';im.onload=()=>ok(im);im.onerror=no;im.src=url});
@@ -407,7 +554,7 @@ async function keepsakes(config,local){
    const i=start+(m.i||0);if(i>=12)return;
    const im=await read(m.data),c=document.createElement('canvas'),k=Math.min(1,1300/Math.max(im.width,im.height));
    c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
-   photos[i]=c;fit[i]=null;if(!m.i)n=i;change()
+   photos[i]=c;fit[i]=flatFit[i]=null;if(!m.i)n=i;change()
   }catch{hint.textContent='Try another photo in JPG or PNG.'}
  }
  file.onchange=async()=>{const list=[...file.files].slice(0,12);file.value='';for(let i=0;i<list.length;i++){const data=URL.createObjectURL(list[i]);await receive({t:'photo',data,i});URL.revokeObjectURL(data)}};
@@ -420,9 +567,10 @@ async function keepsakes(config,local){
  $('out').onclick=()=>save('save');$('shareIt').onclick=()=>save('share');
  if(local){$('shareIt').hidden=true;$('out').textContent='Download JPG'}
  refresh();
- try{await Promise.all(['baby','rug','dolls','peek'].map(async key=>assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')));ready=true;refresh()}
+ try{await Promise.all(['baby','rug','dolls','peek','portraits'].map(async key=>assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')));ready=true;refresh()}
  catch{hint.textContent='Artwork unavailable. Reopen Baby Studio to retry.'}
 }
+
 window.kobbi=async m=>{try{
  if(m.t==='init'&&m.mode==='keepsakes')return keepsakes(m,null);
  if(m.t==='init'){I=m;for(const k in m.theme||{})document.documentElement.style.setProperty('--'+k,m.theme[k]);document.documentElement.style.setProperty('--pad',(m.pad||0)+'px');hist=[];sel=-1;img=mask=cache=null;
