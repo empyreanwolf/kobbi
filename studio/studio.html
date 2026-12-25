@@ -283,7 +283,148 @@ function dest(){const has=m=>I.months.some(x=>x.m===m);const t=el('strong',{text
 function send(t,month){sel=poster()?sel:-1;setBusy(true);say(t==='save'?'Saving…':'Preparing…',true);setTimeout(()=>{try{const a=mk(1,1);paint(a,poster()?(t==='share'?3000:2400):1620,false);const image=a.toDataURL('image/jpeg',.92);if(image.length<2000)throw 0;const st=clone(S);if(st.photo)delete st.photo._b;post({t,image,month:month||0,ratio:a.width/a.height,state:poster()?st:null,uploads:poster()&&t==='save'?raws.map((r,i)=>r?{i,data:r}:null).filter(Boolean):[]})}catch(e){setBusy(false);say("Couldn't make the picture. Close other apps and try again")}},60)}
 /* ---------- messages from the app ---------- */
 const load=(src,max)=>new Promise((ok,no)=>{const i=new Image();if(/^https?:/.test(src))i.crossOrigin='anonymous';i.onload=()=>{const k=Math.min(1,max/Math.max(i.naturalWidth,i.naturalHeight)),a=mk(i.naturalWidth*k,i.naturalHeight*k);a.getContext('2d').drawImage(i,0,0,a.width,a.height);ok(a)};i.onerror=()=>no(new Error('image'));i.src=src});
+async function keepsakes(config,local){
+ const host=document.createElement('div');
+ host.style.cssText='position:fixed;inset:0;background:#f6f1ea;overflow:auto;z-index:9999';
+ document.body.replaceChildren(host);
+ const root=host.attachShadow({mode:'open'});
+ root.innerHTML="<style>\nhtml,body{margin:0;height:100%;overflow:auto;background:#f6f1ea}\n#ke{display:flex;flex-direction:column;width:100%;max-width:680px;margin:auto;height:100%;min-height:520px;font:14px system-ui;color:#52392f}\n#ke section{padding:9px;display:flex;flex-wrap:wrap;gap:7px;align-items:center;justify-content:center}\n#ke button,#ke select,#ke input:not([type=checkbox]){font:inherit;box-sizing:border-box;background:white;border:1px solid #ded0c4;border-radius:12px;color:inherit;min-width:0;padding:8px;height:40px;flex:1}\n#ke button{cursor:pointer;white-space:nowrap}\n#ke button:disabled{opacity:.55}\n#ke button[aria-pressed=true],#ke .primary{color:white;background:#694839}\n#ke main{flex:1;min-height:160px;text-align:center}\n#ke canvas{display:inline-block;position:static;width:100%;height:100%;object-fit:contain;touch-action:none}\n#ke small{display:block;width:100%;text-align:center;font-size:12px}\n#ke label{display:flex;flex:1;align-items:center;gap:6px}\n#ke [hidden]{display:none!important}\n#ke .line{display:flex;width:100%;gap:5px}\n#ke input[type=range]{accent-color:#704e3a;width:100%;padding:0}\n</style><div id=\"ke\"><section><div class=\"line\" id=\"modes\"></div><div class=\"line\"><input id=\"kid\" maxlength=\"32\" aria-label=\"Baby name\" placeholder=\"Name\" value=\"Mika\"><input id=\"days\" aria-label=\"Occasion\" maxlength=\"30\" value=\"200 days\"><input id=\"word\" aria-label=\"Card title\" maxlength=\"24\"><select id=\"view\" aria-label=\"Layout\"><option>Full set</option><option>Single</option></select></div></section>\n<main><canvas id=\"print\"></canvas></main><section>\n<small id=\"hint\" role=\"status\">Loading artwork…</small>\n<div class=\"line\"><select id=\"slot\" aria-label=\"Photo slot\"></select><button id=\"one\">Photo</button><button id=\"many\">Add up to 12</button></div>\n<div class=\"line\"><label>Zoom<input type=\"range\" id=\"zoom\" min=\"0.55\" max=\"6\" step=\".01\" value=\"1\"></label><button id=\"reset\">Reset fit</button></div>\n<label id=\"cutlabel\"><input id=\"cut\" type=\"checkbox\">Full cutout PNG</label><button class=\"primary\" id=\"out\" disabled>Save</button><button id=\"shareIt\" disabled>Share</button>\n<input type=\"file\" id=\"file\" accept=\"image/*\" hidden></section></div>";
+ const $=id=>root.getElementById(id),title=$('kid'),milestone=$('days'),cut=$('cut'),canvas=$('print'),slot=$('slot'),file=$('file'),zoom=$('zoom'),hint=$('hint');
+ const bounds={"rug":[[3,3,356,356,201,67,49,59],[365,3,356,356,201,61,49,59],[727,3,356,356,203,63,50,59],[3,365,356,356,215,62,51,59],[365,365,356,356,207,60,50,59],[727,365,356,356,215,61,50,58],[3,727,356,356,213,61,52,59],[365,727,356,356,207,62,51,58],[727,727,356,356,210,55,51,60],[3,1089,356,356,214,60,52,60],[365,1089,356,356,209,63,51,60],[727,1089,356,356,221,63,51,60]],"dolls":[[3,1,356,313,62,79,115,104],[365,1,356,313,58,87,111,99],[727,1,356,313,52,83,107,99],[1089,1,356,313,58,83,111,102],[3,316,356,378,107,90,129,100],[365,316,356,378,104,92,131,96],[727,316,356,378,108,76,132,111],[1089,316,356,378,106,79,133,110],[3,696,356,389,110,92,125,98],[365,696,356,389,101,75,135,115],[727,696,356,389,108,93,136,102],[1089,696,356,389,109,101,123,101]],"peek":[[3,3,1116,1396,116,284,843,825]]},words='Money Book Pencil Music Art Camera Ball Chef Plane Doctor Nature Star'.split(' '),assets={},photos=Array(12).fill(null),fit=[];
+ function render(c,mode,n,solo){
+ const cards=mode===3,album=mode===0,rug=mode===1,peek=mode===2;
+ const W=solo?900:1200,H=solo?(cards?1125:900):peek?1500:cards?2000:1600;
+ c.width=W;c.height=H;
+ const a=c.getContext('2d'),ink='#51392a',name=title.value.trim()||'Baby';
+ function rect(color,x,y,w,h){a.fillStyle=color;a.fillRect(x,y,w,h)}
+ function label(str,x,y,size,max,font='italic',color=ink){
+  a.fillStyle=color;a.textAlign='center';a.font=font+' '+size+'px Georgia,serif';a.fillText(str,x,y,max)
+ }
+ function photo(type,i,x,y,w,h){
+  const [sx,sy,sw,sh,l,t,b,d]=bounds[type][type==='peek'?0:i];
+  const key=photos[i]?i:photos.findIndex(Boolean),im=photos[key]||assets.baby;
+  const p=fit[i]||fit[key]||{x:0,y:0,z:1};
+  a.save();a.translate(x,y);a.scale(w/sw,h/sh);
+  a.beginPath();a.rect(0,0,sw,sh);a.clip();
+  if(type==='dolls'&&cut.checked&&key>=0){
+   const k=Math.min(sw/im.width,sh/im.height)*p.z;
+   a.drawImage(im,(sw-im.width*k)/2+p.x*sw,(sh-im.height*k)/2+p.y*sh,im.width*k,im.height*k);
+  }else{
+   a.save();a.beginPath();a.rect(l-3,t-3,b+6,d+6);a.clip();
+   a.translate(l+b/2,t+d/2);
+   const k=Math.max(b/im.width,d/im.height)*p.z*(type==='peek'?1.04:1.72);
+   a.translate(p.x*b,p.y*d-(type==='peek'?0:.075*d));
+   a.drawImage(im,-im.width*k/2,-im.height*k/2,im.width*k,im.height*k);
+   a.restore();a.drawImage(assets[type],sx,sy,sw,sh,0,0,sw,sh)
+  }
+  a.restore()
+ }
+ rect('#fffbef',0,0,W,H);
+ if(peek){
+  photo('peek',n,0,0,W,H);label(name,600,172,80,940);
+  label(milestone.value,600,1370,88,990,'bold');return
+ }
+ if(album&&!solo){
+  for(const [k,color] of [[0,'#533321'],[6,'#966848'],[24,'#6d462f'],[32,'#46321f'],[37,'#fffbed']])rect(color,k,k,W-k*2,H-k*2);
+  label(name+'’s first album',600,208,73,975);label('01    —    12',600,267,24,500,'normal')
+ }
+ for(let j=0;j<(solo?1:12);j++){
+  const i=solo?n:j;
+  if(album&&!solo){
+   const x=74+(i%4)*263,y=326+Math.floor(i/4)*392;
+   a.save();a.shadowColor='#593c262b';a.shadowBlur=10;a.shadowOffsetY=9;
+   photo('dolls',i,x+10,y,243,257);a.restore();
+   label((i+1)+(i?' months':' month'),x+131,y+301,25,235)
+  }else if(cards){
+   const x=(j%3)*400,y=Math.floor(j/3)*500;
+   a.save();if(solo)a.scale(2.25,2.25);a.translate(x,y);
+   a.beginPath();a.rect(3,3,394,494);a.clip();
+   rect(['#ffc945','#7cd8c3','#ffedbf','#ef8052','#a9cafa','#f4adbc','#dbdf67','#81cae3','#f38b57','#e6b9ee','#85c499','#ffcc49'][i],0,0,400,500);
+   for(let z=0;z<450;z+=i%3===1?105:24){
+    if(i%3===1){for(let v=0;v<560;v+=100){a.fillStyle='#ffffff72';a.beginPath();a.arc(z,v,30,0,7);a.fill()}}
+    else{rect('#ffffff66',z,0,4,500);if(i%3===0)rect('#ffffff66',0,z,400,4)}
+   }
+   a.fillStyle=['#fff9df','#ffe26a','#ff843e','#b3e7ca'][i%4];a.beginPath();
+   for(let q=0;q<361;q++){let u=q*Math.PI/180,r=156+15*Math.cos((5+i%3)*u);a.lineTo(200+r*Math.cos(u),270+r*Math.sin(u))}a.fill();
+   label(words[i],200,90,72,350,'italic bold');photo('dolls',i,70,131,260,274);
+   label(name+'’s first pick',200,465,24,335,'italic bold');a.restore()
+  }else if(solo)photo(rug?'rug':'dolls',i,0,0,W,H);
+  else photo('rug',i,j%3*400+2,Math.floor(j/3)*400+2,396,396)
+ }
+}
+ const send=m=>{if(!local)post(m)};
+ let mode=0,n=0,ready=false,start=0,drag=null,frame=0;
+ const single=()=>mode!==2&&$('view').selectedIndex===1;
+ const current=()=>fit[n]||fit[photos.findIndex(Boolean)]||{x:0,y:0,z:1};
+ const names=['Album','Rugs','Peekaboo','Cards'];
+ if(!local)title.value=config.name||'';
+ for(let i=0;i<12;i++)slot.add(new Option('Slot '+(i+1),i));
+ names.forEach((name,j)=>{const b=document.createElement('button');b.textContent=name;b.onclick=()=>{mode=j;refresh()};$('modes').append(b)});
+ function refresh(){
+  [...$('modes').children].forEach((b,i)=>b.setAttribute('aria-pressed',String(mode===i)));
+  $('view').hidden=mode===2;milestone.hidden=mode!==2;title.hidden=mode===1;
+  $('cutlabel').hidden=mode===1||mode===2;
+  $('word').hidden=mode!==3;$('word').value=words[n];
+  slot.selectedIndex=n;zoom.value=current().z;
+  [...slot.options].forEach((o,i)=>o.textContent=(mode===3?words[i]:'Month '+(i+1))+(photos[i]?' ✓':''));
+  if(!ready)return;
+  hint.textContent=(photos.some(Boolean)?'Empty slots reuse the first photo. ':'Sample • Add a close-up. ')+'Drag to centre. '+(single()||mode===2?'':'Tap a picture to select.');
+  $('out').disabled=$('shareIt').disabled=!local&&!photos.some(Boolean);
+  cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>render(canvas,mode,n,single()))
+ }
+ function change(){send({t:'dirty'});refresh()}
+ slot.onchange=()=>{n=slot.selectedIndex;refresh()};
+ $('view').onchange=refresh;title.oninput=milestone.oninput=cut.onchange=change;
+ $('word').oninput=()=>{words[n]=$('word').value;change()};
+ zoom.oninput=()=>{fit[n]={...current(),z:+zoom.value};change()};
+ $('reset').onclick=()=>{fit[n]={x:0,y:0,z:1};change()};
+ canvas.onpointerdown=e=>{
+  if(!ready)return;
+  const r=canvas.getBoundingClientRect(),k=Math.min(r.width/canvas.width,r.height/canvas.height);
+  const x=(e.clientX-r.left-r.width/2)/k+canvas.width/2,y=(e.clientY-r.top-r.height/2)/k+canvas.height/2;
+  if(x<0||x>=canvas.width||y<0||y>=canvas.height)return;
+  if(!single()&&mode!==2){
+   const j=mode===0?Math.floor((y-300)/392)*4+Math.floor((x-74)/263):Math.floor(y/(mode===3?500:400))*3+Math.floor(x/400);
+   if(j<0||j>11)return;n=j;refresh()
+  }
+  canvas.setPointerCapture(e.pointerId);drag={l:e.clientX,t:e.clientY,p:current(),scale:k*(mode===2?900:single()?500:180)}
+ };
+ canvas.onpointermove=e=>{if(!drag)return;
+  fit[n]={...drag.p,x:drag.p.x+(e.clientX-drag.l)/drag.scale,y:drag.p.y+(e.clientY-drag.t)/drag.scale};change()
+ };
+ canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+ const read=url=>new Promise((ok,no)=>{const im=new Image();if(/^https?:/.test(url))im.crossOrigin='anonymous';im.onload=()=>ok(im);im.onerror=no;im.src=url});
+ function choose(multi){
+  start=multi?0:n;
+  if(!local)return send({t:'pick',camera:false,multi});
+  file.multiple=multi;file.click()
+ }
+ $('one').onclick=()=>choose(false);$('many').onclick=()=>choose(true);
+ async function receive(m){
+  if(m.t==='done'){refresh();return}
+  if(m.t!=='photo')return;
+  try{
+   const i=start+(m.i||0);if(i>=12)return;
+   const im=await read(m.data),c=document.createElement('canvas'),k=Math.min(1,1300/Math.max(im.width,im.height));
+   c.width=im.width*k;c.height=im.height*k;c.getContext('2d').drawImage(im,0,0,c.width,c.height);
+   photos[i]=c;fit[i]=null;if(!m.i)n=i;change()
+  }catch{hint.textContent='Try another photo in JPG or PNG.'}
+ }
+ file.onchange=async()=>{const list=[...file.files].slice(0,12);file.value='';for(let i=0;i<list.length;i++){const data=URL.createObjectURL(list[i]);await receive({t:'photo',data,i});URL.revokeObjectURL(data)}};
+ if(!local)window.kobbi=receive;
+ function save(t){
+  render(canvas,mode,n,single());const image=canvas.toDataURL('image/jpeg',.95);
+  if(local){const a=document.createElement('a');a.href=image;a.download='Kobbi-'+names[mode]+(single()||mode===2?'-'+(n+1):'')+'.jpg';a.click()}
+  else{$('out').disabled=$('shareIt').disabled=true;send({t,image,ratio:canvas.width/canvas.height,month:0})}
+ }
+ $('out').onclick=()=>save('save');$('shareIt').onclick=()=>save('share');
+ if(local){$('shareIt').hidden=true;$('out').textContent='Download JPG'}
+ refresh();
+ try{await Promise.all(['baby','rug','dolls','peek'].map(async key=>assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')));ready=true;refresh()}
+ catch{hint.textContent='Artwork unavailable. Reopen Baby Studio to retry.'}
+}
 window.kobbi=async m=>{try{
+ if(m.t==='init'&&m.mode==='keepsakes')return keepsakes(m,null);
  if(m.t==='init'){I=m;for(const k in m.theme||{})document.documentElement.style.setProperty('--'+k,m.theme[k]);document.documentElement.style.setProperty('--pad',(m.pad||0)+'px');hist=[];sel=-1;img=mask=cache=null;
   if(m.mode==='pose'){
    S={v:1,kind:'pose',group:6,index:0,items:[],month:m.month,photo:{x:0,y:0,s:1.7,r:0}};

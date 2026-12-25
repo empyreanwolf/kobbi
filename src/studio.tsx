@@ -38,6 +38,7 @@ export function StudioScreen() {
           <Tile icon="🎂" label="First-year poster" sub={`${filled} of 12 months ready`} onPress={() => nav.push('studioEdit', { mode: 'poster' })} />
         </Row>
       ) : null}
+      {k.canLog && <Btn testID="studio-keepsakes" label="Milestone studio · 4 layouts" kind="soft" onPress={() => nav.push('studioEdit', { mode: 'keepsakes' })} />}
       {k.canLog && <Btn testID="studio-poses" label="Face portraits · 150 poses" kind="soft" onPress={() => nav.push('studioEdit', { mode: 'pose' })} />}
       <T bold>Saved creations</T>
       {list.length ? (
@@ -131,7 +132,7 @@ export function StudioEditScreen() {
   const dirty = useRef(false);
   const working = useRef(false);
   const [leave, setLeave] = useState(false);
-  const mode: 'scene' | 'poster' | 'pose' = nav.params?.mode ?? 'scene';
+  const mode: 'scene' | 'poster' | 'pose' | 'keepsakes' = nav.params?.mode ?? 'scene';
   const editing = nav.params?.id ? k.events.find((e) => e.id === nav.params.id) : undefined;
   const f = k.family!;
 
@@ -242,7 +243,7 @@ export function StudioEditScreen() {
         <Pressable testID="studio-back" accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ fontSize: 30, color: t.text }}>‹</Text>
         </Pressable>
-        <T bold size={18}>{mode === 'pose' ? 'Face portraits' : mode === 'poster' ? 'First-year poster' : 'Scene portrait'}</T>
+        <T bold size={18}>{mode === 'keepsakes' ? 'Milestone studio' : mode === 'pose' ? 'Face portraits' : mode === 'poster' ? 'First-year poster' : 'Scene portrait'}</T>
       </View>
       <StudioFrame ref={frame} onMessage={onMessage} color={t.bg} />
       <Confirm visible={leave} title="Leave without saving?" body="Your changes will be lost." yes="Leave" danger onNo={() => setLeave(false)} onYes={() => { setLeave(false); nav.pop(); }} />
