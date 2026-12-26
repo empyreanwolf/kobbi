@@ -33,13 +33,14 @@ function useProfile() {
   const load = useCallback(async () => {
     if (!vdb() || !k.user) return setAlias(null);
     const r = await vdb().from('profiles').select('alias').eq('user_id', k.user.id).maybeSingle();
-    if (r.error && alias) return; // keep the remembered alias when offline
+    if (r.error && aliasCache?.key === key && aliasCache.alias) return; // keep the remembered alias when offline
     if (r.data?.alias) aliasCache = { key, alias: r.data.alias };
     setAlias(r.data?.alias ?? null);
-  }, [k.user?.id, k.devSandbox, k.devServer]);
+  }, [k.user, key]);
+  const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    load();
-  }, [load]);
+    refreshView();
+  }, [key, k.devServer]);
   return { alias, reload: load };
 }
 
@@ -52,11 +53,12 @@ function useGroups() {
     const [g, m] = await Promise.all([vdb().from('groups').select('*').order('sort'), vdb().from('group_members').select('group_id,status').eq('user_id', k.user.id)]);
     setGroups((g.data ?? []) as Group[]);
     setMine(Object.fromEntries((m.data ?? []).map((x: any) => [x.group_id, x.status])));
-  }, [k.user?.id]);
+  }, [k.user]);
   const top = useIsTop();
+  const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    if (top) load();
-  }, [load, top]);
+    if (top) refreshView();
+  }, [k.user?.id, k.devSandbox, top]);
   return { groups, mine, reload: load };
 }
 
@@ -176,8 +178,6 @@ function Forum() {
     if (!top) return;
     let active = true;
     let request = 0;
-    setFailed(false);
-    setPosts(null);
     async function load() {
       const current = ++request;
       try {
@@ -192,7 +192,11 @@ function Forum() {
         if (active && current === request) setFailed(true);
       }
     }
-    const timer = setTimeout(load, q ? 350 : 0);
+    const timer = setTimeout(() => {
+      setFailed(false);
+      setPosts(null);
+      void load();
+    }, q ? 350 : 0);
     const db = vdb();
     const channel = db?.channel('forum-' + Math.random().toString(36).slice(2))
       .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts' }, load)
@@ -308,17 +312,15 @@ function Groups() {
 }
 
 /* ---------------- report ---------------- */
-function ReportSheet({ target, onClose }: { target: { kind: 'post' | 'reply' | 'message' | 'user' | 'room'; id: string } | null; onClose: () => void }) {
+function ReportSheet(props: { target: { kind: 'post' | 'reply' | 'message' | 'user' | 'room'; id: string } | null; onClose: () => void }) {
+  return props.target ? <ReportSheetForm {...props} /> : null;
+}
+
+function ReportSheetForm({ target, onClose }: { target: { kind: 'post' | 'reply' | 'message' | 'user' | 'room'; id: string } | null; onClose: () => void }) {
   const k = useKobbi();
   const [reason, setReason] = useState<string | null>(null);
   const [note, setNote] = useState('');
   const [confirm, setConfirm] = useState(false);
-  useEffect(() => {
-    if (target) {
-      setReason(null);
-      setNote('');
-    }
-  }, [target?.id]);
   return (
     <Sheet visible={!!target} title="Report a concern" onClose={onClose}>
       {REASONS.map((r) => <Chip key={r} label={r} on={reason === r} onPress={() => setReason(r)} />)}
@@ -380,12 +382,12 @@ export function PostScreen() {
       setGroup(g.data?.name ?? null);
     }
   };
+  const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    if (top && p !== undefined) load();
-  }, [top]);
+    if (top) void refreshView();
+  }, [top, id]);
   useEffect(() => {
-    load();
-    const ch = vdb().channel('post-' + id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'replies', filter: `post_id=eq.${id}` }, () => load()).subscribe();
+    const ch = vdb().channel('post-' + id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'replies', filter: `post_id=eq.${id}` }, () => refreshView()).subscribe();
     return () => {
       vdb().removeChannel(ch);
     };
@@ -527,7 +529,7 @@ export function NewPostScreen() {
       setBody(d.body ?? '');
       if (!nav.params?.topic) setTopic(d.topic ?? TOPICS[0]);
     });
-  }, []);
+  }, [nav.params?.groupId, nav.params?.topic]);
   const allowed = groups.filter((g) => mine[g.id] === 'approved');
   const audName = audience ? groups.find((g) => g.id === audience)?.name ?? 'Group' : 'General forum';
   const publish = async () => {
@@ -587,7 +589,7 @@ function LiveRoom({ g, owl }: { g: Group; owl?: boolean }) {
   const ch = useRef<any>(null);
   const box = useRef<any>(null);
   const me = k.user?.id;
-  const keep = (m: RoomMsg) => !m.hidden || m.author === me || k.isMod;
+  const { say, isMod } = k;
   const load = async () => {
     const r = await vdb().from('room_messages').select('*').eq('group_id', g.id).order('created_at', { ascending: false }).limit(150);
     if (r.error) {
@@ -598,9 +600,11 @@ function LiveRoom({ g, owl }: { g: Group; owl?: boolean }) {
     const since = owl ? Date.now() - 24 * 3600_000 : 0;
     setMsgs(((r.data ?? []) as RoomMsg[]).filter((m) => new Date(m.created_at).getTime() >= since).reverse());
   };
+  const refreshView = React.useEffectEvent(load);
   useEffect(() => {
     if (!alias || !me) return;
-    load();
+    refreshView();
+    const keep = (m: RoomMsg) => !m.hidden || m.author === me || isMod;
     const name = 'room-' + g.id;
     // one live connection per room on this phone (everyone in the room shares it for "who's here")
     for (const c of (vdb() as any).getChannels?.() ?? []) if (c.topic === 'realtime:' + name) vdb().removeChannel(c);
@@ -614,22 +618,22 @@ function LiveRoom({ g, owl }: { g: Group; owl?: boolean }) {
         const st = c.presenceState() as Record<string, { alias?: string }[]>;
         setOnline(Object.entries(st).map(([id, metas]) => ({ id, alias: metas?.[0]?.alias ?? 'Parent' })));
       })
-      .on('broadcast', { event: 'changed' }, () => load()) // someone deleted a message
+      .on('broadcast', { event: 'changed' }, () => refreshView()) // someone deleted a message
       .on('broadcast', { event: 'cheer' }, ({ payload }: any) => {
-        if (payload?.to === me) k.say(`${payload.icon} ${payload.from} sent you ${payload.what}`);
+        if (payload?.to === me) say(`${payload.icon} ${payload.from} sent you ${payload.what}`);
       })
       .subscribe(async (status: string) => {
         if (status === 'SUBSCRIBED') await c.track({ alias, at: Date.now() });
       });
     ch.current = c;
     // hidden or deleted messages aren't always pushed to other phones, so re-check now and then
-    const again = setInterval(load, 45_000);
+    const again = setInterval(() => refreshView(), 45_000);
     return () => {
       clearInterval(again);
       vdb().removeChannel(c);
       ch.current = null;
     };
-  }, [g.id, alias, me]);
+  }, [g.id, alias, me, isMod, say]);
 
   const send = async (body: string, kind: 'text' | 'cheer' = 'text') => {
     if (!alias) return;
@@ -749,16 +753,17 @@ export function GroupScreen() {
     }
   };
   const top = useIsTop();
+  const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    if (top) load();
+    if (top) refreshView();
   }, [id, slug, top]);
   useEffect(() => {
-    if (!g || g.slug === 'night-owl') return;
-    const ch = vdb().channel('grp-' + g.id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts', filter: `group_id=eq.${g.id}` }, () => load()).subscribe();
+    if (!g?.id || g.slug === 'night-owl') return;
+    const ch = vdb().channel('grp-' + g.id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'posts', filter: `group_id=eq.${g.id}` }, () => refreshView()).subscribe();
     return () => {
       vdb().removeChannel(ch);
     };
-  }, [g?.id]);
+  }, [g?.id, g?.slug]);
   if (!g) return <Page><Header title="Group" onBack={nav.pop} /><T sub>Loading…</T></Page>;
   const owl = g.slug === 'night-owl';
   return (
@@ -807,12 +812,13 @@ export function ChatScreen() {
   const [showAll, setShowAll] = useState(false);
   const id = nav.params?.id;
   const load = async () => {
-    const [a, m] = await Promise.all([vdb().from('chats').select('*').eq('id', id).single(), vdb().from('messages').select('*').eq('chat_id', id).order('created_at').limit(300)]);
+    const [a, m] = await Promise.all([vdb().from('chats').select('*').eq('id', id).single(), vdb().from('messages').select('*').eq('chat_id', id).order('created_at', { ascending: false }).limit(300)]);
     setC(a.data as Chat);
-    setMsgs((m.data ?? []) as Msg[]);
+    setMsgs([...((m.data ?? []) as Msg[])].reverse());
   };
+  const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    load();
+    refreshView();
     const ch = vdb().channel('chat-' + id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `chat_id=eq.${id}` }, (p) => setMsgs((x) => (x.some((y) => y.id === (p.new as Msg).id) ? x : [...x, p.new as Msg]))).subscribe();
     return () => {
       vdb().removeChannel(ch);
@@ -917,29 +923,29 @@ export function ReadingScreen() {
   useEffect(() => {
     vdb().from('posts').select('*').is('group_id', null).order('replies', { ascending: false }).limit(8).then((r) => setTop((r.data ?? []) as Post[]));
   }, []);
+  const fail = k.fail;
   useEffect(() => {
-    if (!q.trim()) return setFound(null);
+    if (!q.trim()) return;
     let active = true;
-    setFound(null);
     const t = setTimeout(async () => {
       try {
         const results = await fetchPosts(null, q);
         if (active) setFound(results);
       } catch (error) {
-        if (active) k.fail(error);
+        if (active) fail(error);
       }
     }, 350);
     return () => {
       active = false;
       clearTimeout(t);
     };
-  }, [q]);
+  }, [q, fail]);
   const inCat = (p: Post) => cat === 'All' || p.topic === cat;
   return (
     <Page>
       <Header title="Reading room" onBack={nav.pop} />
       <ListRow icon="📚" title="Parent resources" sub="Browse all guides for mums, dads and partners" onPress={() => nav.push('resources')} />
-      <Field testID="reading-search" placeholder="Search posts" value={q} onChangeText={setQ} />
+      <Field testID="reading-search" placeholder="Search posts" value={q} onChangeText={text => { setFound(null); setQ(text); }} />
       {found ? (
         <>
           <T bold>Search results</T>
@@ -1042,9 +1048,10 @@ export function ModScreen() {
     setReports(r.data ?? []);
     setRequests(g.data ?? []);
   };
+  const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    load();
-  }, []);
+    if (k.isMod) void refreshView();
+  }, [k.isMod]);
   if (!k.isMod) return <Page><Header title="Moderation" onBack={nav.pop} /><Empty text="Moderators only." /></Page>;
   const act = async (r: any, hide: boolean) => {
     const table = r.kind === 'post' ? 'posts' : r.kind === 'reply' ? 'replies' : r.kind === 'message' ? 'messages' : r.kind === 'room' ? 'room_messages' : null;

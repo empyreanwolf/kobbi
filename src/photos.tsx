@@ -43,25 +43,26 @@ const cache = new Map<string, { url: string; exp: number }>();
 /** Returns something <Image source={{ uri }}> can show for a stored photo (or null while loading). */
 export function usePhotoUri(ref?: PhotoRef | null) {
   const key = ref?.path ?? null;
-  const [url, setUrl] = useState<string | null>(() => (key ? cache.get(key)?.url ?? null : ref?.uri ?? null));
+  const [result, setResult] = useState<{ key: string; url: string } | null>(null);
   useEffect(() => {
-    if (!key) {
-      setUrl(ref?.uri ?? null);
-      return;
-    }
-    const hit = cache.get(key);
-    if (hit && hit.exp > Date.now()) return setUrl(hit.url);
+    if (!key) return;
     let alive = true;
-    sb?.storage.from('photos').createSignedUrl(key, 6 * 3600).then(({ data }) => {
-      if (!data?.signedUrl || !alive) return;
-      cache.set(key, { url: data.signedUrl, exp: Date.now() + 5 * 3600_000 });
-      setUrl(data.signedUrl);
-    });
-    return () => {
-      alive = false;
-    };
-  }, [key, ref?.uri]);
-  return url;
+    async function resolve(path: string) {
+      const hit = cache.get(path);
+      if (hit && hit.exp > Date.now()) return hit.url;
+      const response = await sb?.storage.from('photos').createSignedUrl(path, 6 * 3600);
+      const url = response?.data?.signedUrl;
+      if (url && alive) cache.set(path, { url, exp: Date.now() + 5 * 3600_000 });
+      return url;
+    }
+    const refresh = () => resolve(key).then(url => {
+      if (alive) setResult(url ? { key, url } : null);
+    }).catch(() => { if (alive) setResult(null); });
+    void refresh();
+    const timer = setInterval(refresh, 5 * 3600_000);
+    return () => { alive = false; clearInterval(timer); };
+  }, [key]);
+  return key ? (result?.key === key ? result.url : null) : ref?.uri ?? null;
 }
 
 /** Old events stored a bare local uri in data.uri; new ones store data.photo. */

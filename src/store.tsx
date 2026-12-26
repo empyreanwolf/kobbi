@@ -154,7 +154,7 @@ const empty = { family: null, members: [], events: [], handovers: [], meId: null
 export function KobbiProvider({ children }: { children: React.ReactNode }) {
   const [s, setS] = useState<State>({ ready: false, user: null, ...empty, members: [], events: [], handovers: [], settings: defaultSettings, error: null, toast: null, toastUndo: null, pending: 0, isMod: false, isDev: false, devServer: false, devPractice: false });
   const ref = useRef(s);
-  ref.current = s;
+  React.useLayoutEffect(() => { ref.current = s; }, [s]);
   const patch = useCallback((p: Partial<State> | ((st: State) => Partial<State>)) => setS((st) => ({ ...st, ...(typeof p === 'function' ? p(st) : p) })), []);
   const fail = useCallback((e: unknown) => patch({ error: friendly(e) }), [patch]);
   const toastT = useRef<any>(null);
@@ -179,10 +179,10 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
   // ---------- offline outbox ----------
   const outbox = useRef<Op[]>([]);
   const flushing = useRef(false);
-  const saveOutbox = () => {
+  const saveOutbox = useCallback(() => {
     AsyncStorage.setItem(OUTBOX_KEY, JSON.stringify(outbox.current));
     patch({ pending: outbox.current.length });
-  };
+  }, [patch]);
   const runOp = async (o: Op) => {
     const r = o.op === 'insert'
       ? await sb!.from('events').upsert(o.row, { onConflict: 'id', ignoreDuplicates: true })
@@ -210,7 +210,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     } finally {
       flushing.current = false;
     }
-  }, [fail]);
+  }, [fail, saveOutbox]);
   const write = useCallback(async (o: Op) => {
     if (!sb) return;
     if (outbox.current.length) {
@@ -228,7 +228,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         note('on this phone, will sync when online');
       } else throw e;
     }
-  }, [flush]);
+  }, [flush, saveOutbox, say]);
 
   // ---------- persistence ----------
   useEffect(() => {
@@ -253,7 +253,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       }
     }, 1500);
     return () => clearTimeout(settingsTimer.current);
-  }, [s.settings, s.ready]);
+  }, [s.settings, s.ready, s.user]);
 
   // ---------- cloud loading ----------
   const loadFamily = useCallback(async (familyId: string, userId: string) => {
@@ -319,7 +319,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     } catch (e) {
       if (!isNetErr(e)) fail(e);
     }
-  }, [loadUser, flush, fail]);
+  }, [loadUser, flush, fail, patch]);
 
   useEffect(() => {
     (async () => {
@@ -336,21 +336,21 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       await refresh();
       patch({ ready: true });
     })();
-  }, []);
+  }, [patch, refresh]);
 
   // developer Village: the real community when the server allows it, else (or by choice) a practice one on this phone
   const devSandbox = DEV_MODE && s.isDev && !!s.user?.anon && (s.devPractice || !s.devServer);
   setSandbox(devSandbox);
   useEffect(() => {
     if (devSandbox && s.user) loadSandbox(s.user.id);
-  }, [devSandbox, s.user?.id]);
+  }, [devSandbox, s.user]);
 
   // while waiting for approval, check every 15 s
   useEffect(() => {
     if (!s.joinPending) return;
     const t = setInterval(() => refresh(), 15_000);
     return () => clearInterval(t);
-  }, [!!s.joinPending]);
+  }, [s.joinPending, refresh]);
 
   useEffect(() => {
     if (!sb) return;
@@ -407,11 +407,22 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     return () => {
       sb.removeChannel(ch);
     };
-  }, [familyId]);
+  }, [familyId, patch, refresh]);
 
   // ---------- actions ----------
+  const [checkedAt, setCheckedAt] = useState(() => Date.now());
+  useEffect(() => {
+    const now = Date.now();
+    const next = Math.min(...s.members.map(m => Date.parse(m.expires_at ?? '')).filter(t => t > checkedAt));
+    if (!Number.isFinite(next)) return;
+    const timer = setTimeout(() => {
+      setCheckedAt(Date.now());
+      if (Date.now() >= next) void refresh();
+    }, Math.max(1, Math.min(next - now, 2147483647)));
+    return () => clearTimeout(timer);
+  }, [s.members, checkedAt, refresh]);
   const api: Api = useMemo(() => {
-    const eligible = (m: Member) => (!m.status || m.status === 'active') && (!m.expires_at || Date.parse(m.expires_at) > Date.now());
+    const eligible = (m: Member) => (!m.status || m.status === 'active') && (!m.expires_at || Date.parse(m.expires_at) > checkedAt);
     const me = s.members.find((m) => m.id === s.meId && eligible(m));
     const run = async <T,>(f: () => Promise<T>): Promise<T | undefined> => {
       try {
@@ -791,7 +802,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         }));
       },
     } as Api;
-  }, [s, loadFamily, loadUser, patch, write, refresh, flush, fail, say]);
+  }, [s, devSandbox, checkedAt, loadFamily, loadUser, patch, write, refresh, flush, fail, say]);
 
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

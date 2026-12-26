@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { useKobbi } from './store';
 import { useNav, Page } from './nav';
 import { Btn, Card, Chip, Confirm, DateTimeSheet, Empty, Field, Header, Link, ListRow, MlInput, MonthGrid, Row, Seg, Sheet, Stat, T, Tile, fmtDate, fmtWhen, sameDay, useTheme, useTick } from './ui';
-import { Batch, CARE_TYPES, DAY, activeBatches, dayTotals, describe, durMs, fmtClock, fmtMin, freshness, memberName, onDay, remaining, STORAGE_SOURCE } from './records';
+import { Batch, CARE_TYPES, DAY, activeBatches, dayTotals, describe, fmtClock, fmtMin, freshness, memberName, onDay, remaining, STORAGE_SOURCE } from './records';
 import { DiaperSheet, PastSleepSheet, StartSleepSheet, WakeSheet } from './flows';
 import { activeSleep } from './reminders';
 import { STORAGE_SHEET } from './wellbeing';
@@ -44,7 +44,7 @@ function Today() {
   const k = useKobbi();
   const nav = useNav();
   const now = new Date();
-  const tot = useMemo(() => dayTotals(k.events, now), [k.events]);
+  const tot = dayTotals(k.events, now);
   const recent = recordsOn(k.events, now).slice(0, 8);
   return (
     <>
@@ -423,19 +423,19 @@ function BabySleep() {
     x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
     return x;
   };
-  const weekDays = (start: Date) => Array.from({ length: 7 }, (_, i) => new Date(start.getTime() + i * DAY + 12 * 3600_000)).filter((d) => d <= new Date());
+  const weekDays = (start: Date) => Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)).filter((d) => d <= new Date());
   const ws = weekOf ?? weekStart(today);
   const recorded = (d: Date) => sleeps.some((e) => sleptOn(e, d));
-  const weeks = useMemo(() => {
+  const weeks = (() => {
     const out: { start: Date; avg: number; days: number }[] = [];
     for (let w = 0; w < 8; w++) {
-      const s = new Date(weekStart(today).getTime() - w * 7 * DAY);
+      const s = weekStart(new Date(today.getFullYear(), today.getMonth(), today.getDate() - w * 7));
       const ds = weekDays(s).filter(recorded);
       if (!ds.length) continue;
       out.push({ start: s, days: ds.length, avg: ds.reduce((a, d) => a + dayTotals(k.events, d).sleepMs, 0) / ds.length });
     }
     return out;
-  }, [k.events]);
+  })();
   return (
     <>
       <Seg options={[['day', 'Day'], ['week', 'Week'], ['trends', 'Trends']]} value={view} onChange={(v) => { setView(v); if (v !== 'week') setWeekOf(null); }} />

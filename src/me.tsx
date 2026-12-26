@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, Share, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import * as Sharing from 'expo-sharing';
 import { File, Paths } from 'expo-file-system';
 import * as ImagePicker from 'expo-image-picker';
@@ -16,8 +16,7 @@ import { DEV_MODE } from './config';
 import { resetSandbox } from './villageMock';
 import { GStatus, KIND_LABEL, allPhotos, autoBackup, backupPhoto, connectGoogle, googleDisconnect, googleStatus, phoneBackupSupported, phoneName } from './backup';
 import { socialError } from './social';
-import { BackupKind } from './types';
-import { AvatarCfg, Member, Shortcut, ThemeKey } from './types';
+import { BackupKind, AvatarCfg, Member, Shortcut, ThemeKey } from './types';
 
 const ROLE: Record<Member['role'], string> = { owner: 'Family admin', full: 'Caregiver', view: 'View only' };
 const APP_URL = 'https://kobbi-five.vercel.app';
@@ -197,19 +196,17 @@ function MemberSheet({ m, onClose }: { m: Member | null; onClose: () => void }) 
   );
 }
 
-function BabySheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+function BabySheet(props: { visible: boolean; onClose: () => void }) {
+  return props.visible ? <BabySheetForm {...props} /> : null;
+}
+
+function BabySheetForm({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const k = useKobbi();
   const f = k.family!;
   const [name, setName] = useState(f.baby_name);
   const [birth, setBirth] = useState(new Date(f.baby_birth + 'T00:00:00'));
   const [month, setMonth] = useState(birth);
   const [cal, setCal] = useState(false);
-  useEffect(() => {
-    if (visible) {
-      setName(f.baby_name);
-      setBirth(new Date(f.baby_birth + 'T00:00:00'));
-    }
-  }, [visible]);
   const iso = `${birth.getFullYear()}-${String(birth.getMonth() + 1).padStart(2, '0')}-${String(birth.getDate()).padStart(2, '0')}`;
   return (
     <Sheet visible={visible} title="Baby profile" onClose={onClose}>
@@ -251,9 +248,8 @@ export function InviteScreen() {
   const [inv, setInv] = useState<{ id: string; code: string; expires_at: string } | null>(null);
   const [list, setList] = useState<any[]>([]);
   const reload = () => k.listInvites().then(setList);
-  useEffect(() => {
-    if (k.isAdmin && cloud) reload();
-  }, []);
+  const initialLoad = React.useEffectEvent(reload);
+  useEffect(() => { if (k.isAdmin && cloud) void initialLoad(); }, [k.isAdmin]);
   if (!k.isAdmin) return <Page><Header title="Invite a caregiver" onBack={nav.pop} /><T>Only a family admin can invite people.</T></Page>;
   const link = inv ? `${APP_URL}/?join=${inv.code}` : '';
   const live = list.filter((i) => !i.revoked && !i.used_by && new Date(i.expires_at) > new Date());
@@ -462,7 +458,6 @@ const FAQ = [
 ];
 export function HelpScreen() {
   const nav = useNav();
-  const k = useKobbi();
   const [faq, setFaq] = useState(false);
   const [contact, setContact] = useState(false);
   const [msg, setMsg] = useState('');
@@ -542,9 +537,8 @@ export function PhotoBackupScreen() {
       setGErr(String(e?.message ?? e));
     }
   };
-  useEffect(() => {
-    load();
-  }, []);
+  const loadStatus = React.useEffectEvent(load);
+  useEffect(() => { void loadStatus(); }, []);
   const kinds = s.backupKinds ?? [];
   const toggleKind = (kind: BackupKind, on: boolean) => k.setSettings({ backupKinds: on ? [...kinds.filter((x) => x !== kind), kind] : kinds.filter((x) => x !== kind) });
   const connect = async () => {

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useKobbi, uuid } from './store';
@@ -180,7 +180,7 @@ export function NursingScreen() {
   const k = useKobbi();
   const nav = useNav();
   const t = useTheme();
-  useTick(1000);
+  const tick = useTick(1000);
   const [s, setS] = useState<NurseState>(blankNurse);
   const [loaded, setLoaded] = useState(false);
   const [review, setReview] = useState(false);
@@ -198,7 +198,7 @@ export function NursingScreen() {
     setS(n);
     AsyncStorage.setItem(NURSE_KEY, JSON.stringify(n));
   };
-  const live = (side: 'L' | 'R') => (side === 'L' ? s.left : s.right) + (s.active === side ? (Date.now() - s.since) / 1000 : 0);
+  const live = (side: 'L' | 'R') => (side === 'L' ? s.left : s.right) + (s.active === side ? Math.max(0, tick - s.since) / 1000 : 0);
   const bank = (n: NurseState): NurseState => (n.active ? { ...n, [n.active === 'L' ? 'left' : 'right']: live(n.active), active: null } : n);
   const start = async (side: 'L' | 'R') => {
     const b = bank(s);
@@ -305,7 +305,7 @@ export function PumpScreen() {
   const k = useKobbi();
   const nav = useNav();
   const t = useTheme();
-  useTick(1000);
+  const tick = useTick(1000);
   const [s, setS] = useState<PumpState>(blankPump);
   const [loaded, setLoaded] = useState(false);
   const [step, setStep] = useState<'timer' | 'amount' | 'review'>('timer');
@@ -335,8 +335,8 @@ export function PumpScreen() {
     setS(n);
     AsyncStorage.setItem(PUMP_KEY, JSON.stringify(n));
   };
-  const L = s.left + (s.lOn ? (Date.now() - s.lOn) / 1000 : 0);
-  const R = s.right + (s.rOn ? (Date.now() - s.rOn) / 1000 : 0);
+  const L = s.left + (s.lOn ? Math.max(0, tick - s.lOn) / 1000 : 0);
+  const R = s.right + (s.rOn ? Math.max(0, tick - s.rOn) / 1000 : 0);
   const now = Date.now;
   const startedAt = (n: PumpState) => n.startedAt ?? new Date().toISOString();
   const toggle = (side: 'L' | 'R') => {
@@ -505,30 +505,23 @@ export const STOOL = [
 export const TEXTURE = ['Hard pellets', 'Hard and lumpy', 'Cracked surface', 'Smooth log', 'Soft blobs', 'Mushy', 'Watery'];
 const DTYPES: [string, string, string][] = [['wet', 'Wet', 'Pee only'], ['dirty', 'Dirty', 'Poo only'], ['both', 'Mixed', 'One diaper with both pee and poo'], ['dry', 'Dry', 'Checked · dry']];
 
-export function DiaperSheet({ visible, onClose, edit }: { visible: boolean; onClose: () => void; edit?: Ev }) {
+export function DiaperSheet(props: { visible: boolean; onClose: () => void; edit?: Ev }) {
+  return props.visible ? <DiaperSheetForm {...props} /> : null;
+}
+
+function DiaperSheetForm({ visible, onClose, edit }: { visible: boolean; onClose: () => void; edit?: Ev }) {
   const k = useKobbi();
   const t = useTheme();
-  const [type, setType] = useState<string | null>(null);
-  const [when, setWhen] = useState(new Date());
-  const [urine, setUrine] = useState<string | null>(null);
-  const [color, setColor] = useState<string | null>(null);
-  const [texture, setTexture] = useState<string | null>(null);
-  const [frothy, setFrothy] = useState(false);
-  const [note, setNote] = useState('');
+  const [type, setType] = useState<string | null>(edit?.subtype ?? null);
+  const [when, setWhen] = useState(edit ? new Date(edit.started_at) : new Date());
+  const [urine, setUrine] = useState<string | null>(edit?.data?.urine ?? null);
+  const [color, setColor] = useState<string | null>(edit?.data?.stoolColor ?? null);
+  const [texture, setTexture] = useState<string | null>(edit?.data?.texture ?? null);
+  const [frothy, setFrothy] = useState(!!edit?.data?.frothy);
+  const [note, setNote] = useState(edit?.note ?? '');
   const [page, setPage] = useState<'main' | 'urine' | 'stool' | 'texture' | 'review' | 'note'>('main');
   const [time, setTime] = useState(false);
   const [busy, setBusy] = useState(false);
-  useEffect(() => {
-    if (!visible) return;
-    setType(edit?.subtype ?? null);
-    setWhen(edit ? new Date(edit.started_at) : new Date());
-    setUrine(edit?.data?.urine ?? null);
-    setColor(edit?.data?.stoolColor ?? null);
-    setTexture(edit?.data?.texture ?? null);
-    setFrothy(!!edit?.data?.frothy);
-    setNote(edit?.note ?? '');
-    setPage('main');
-  }, [visible]);
   const wet = type === 'wet' || type === 'both';
   const dirty = type === 'dirty' || type === 'both';
   const age = k.family ? ageDays(k.family.baby_birth) : 30;
@@ -633,19 +626,16 @@ export function DiaperSheet({ visible, onClose, edit }: { visible: boolean; onCl
 /* =====================================================================
  * Sleep: start / wake / past sleep sheets
  * ===================================================================== */
-export function StartSleepSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function StartSleepSheet(props: { visible: boolean; onClose: () => void }) {
+  return props.visible ? <StartSleepSheetForm {...props} /> : null;
+}
+
+function StartSleepSheetForm({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const k = useKobbi();
   const [when, setWhen] = useState(new Date());
-  const [kind, setKind] = useState<'nap' | 'night'>('nap');
+  const [kind, setKind] = useState<'nap' | 'night'>(() => when.getHours() >= 19 || when.getHours() < 6 ? 'night' : 'nap');
   const [time, setTime] = useState(false);
   const [past, setPast] = useState(false);
-  useEffect(() => {
-    if (visible) {
-      setWhen(new Date());
-      const h = new Date().getHours();
-      setKind(h >= 19 || h < 6 ? 'night' : 'nap');
-    }
-  }, [visible]);
   const lastWake = k.events.find((e) => e.type === 'sleep' && e.ended_at);
   const running = k.events.find((e) => e.type === 'sleep' && !e.ended_at);
   return (
@@ -666,19 +656,17 @@ export function StartSleepSheet({ visible, onClose }: { visible: boolean; onClos
   );
 }
 
-export function PastSleepSheet({ visible, onClose, edit }: { visible: boolean; onClose: () => void; edit?: Ev }) {
+export function PastSleepSheet(props: { visible: boolean; onClose: () => void; edit?: Ev }) {
+  return props.visible ? <PastSleepSheetForm {...props} /> : null;
+}
+
+function PastSleepSheetForm({ visible, onClose, edit }: { visible: boolean; onClose: () => void; edit?: Ev }) {
   const k = useKobbi();
-  const [a, setA] = useState(() => new Date(Date.now() - 3600_000));
-  const [b, setB] = useState(new Date());
-  const [kind, setKind] = useState<'nap' | 'night'>('nap');
+  const [a, setA] = useState(() => edit ? new Date(edit.started_at) : new Date(Date.now() - 3600_000));
+  const [b, setB] = useState(() => edit?.ended_at ? new Date(edit.ended_at) : new Date());
+  const [kind, setKind] = useState<'nap' | 'night'>(edit?.data?.kind ?? 'nap');
   const [pick, setPick] = useState<'a' | 'b' | null>(null);
   const [del, setDel] = useState(false);
-  useEffect(() => {
-    if (!visible) return;
-    setA(edit ? new Date(edit.started_at) : new Date(Date.now() - 3600_000));
-    setB(edit?.ended_at ? new Date(edit.ended_at) : new Date());
-    setKind(edit?.data?.kind ?? 'nap');
-  }, [visible]);
   const bad = b <= a;
   return (
     <Sheet visible={visible} title={edit ? 'Edit sleep' : 'Add a past sleep'} onClose={onClose}>
@@ -698,15 +686,16 @@ export function PastSleepSheet({ visible, onClose, edit }: { visible: boolean; o
   );
 }
 
-export function WakeSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+export function WakeSheet(props: { visible: boolean; onClose: () => void }) {
+  return props.visible ? <WakeSheetForm {...props} /> : null;
+}
+
+function WakeSheetForm({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const k = useKobbi();
   const tick = useTick(30_000);
   const running = k.events.find((e) => e.type === 'sleep' && !e.ended_at);
   const [when, setWhen] = useState(new Date());
   const [time, setTime] = useState(false);
-  useEffect(() => {
-    if (visible) setWhen(new Date());
-  }, [visible]);
   if (!running) return null;
   const bad = when.getTime() <= new Date(running.started_at).getTime();
   return (

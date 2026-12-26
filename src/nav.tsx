@@ -43,7 +43,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
   const [tab, setTabS] = useState<TabKey>('home');
   const [stack, setStack] = useState<Route[]>([]);
   const ref = useRef(stack);
-  ref.current = stack;
+  React.useLayoutEffect(() => { ref.current = stack; }, [stack]);
   const push = useCallback((name: string, params?: any) => setStack((s) => [...s, { name, params, key: `${name}-${++n}` }]), []);
   const pop = useCallback(() => setStack((s) => s.slice(0, -1)), []);
   const replace = useCallback((name: string, params?: any) => setStack((s) => [...s.slice(0, -1), { name, params, key: `${name}-${++n}` }]), []);
@@ -66,7 +66,7 @@ export function NavProvider({ children }: { children: React.ReactNode }) {
     });
     return () => sub.remove();
   }, [pop]);
-  const v = useMemo(() => ({ tab, setTab, stack, push, pop, replace, reset, params: stack[stack.length - 1]?.params }), [tab, stack]);
+  const v = useMemo(() => ({ tab, setTab, stack, push, pop, replace, reset, params: stack[stack.length - 1]?.params }), [tab, stack, setTab, push, pop, replace, reset]);
   return <Ctx.Provider value={v}>{children}</Ctx.Provider>;
 }
 

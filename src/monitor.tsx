@@ -26,27 +26,30 @@ export function useMonitors() {
     if (r.error) { k.fail(r.error); setList([]); return; }
     setList((r.data ?? []) as Monitor[]);
   };
+  const familyId = k.family?.id;
+  const refresh = React.useEffectEvent(load);
   useEffect(() => {
-    load();
-    if (!sb || !k.family) return;
-    const ch = sb.channel('mon-' + k.family.id + '-' + Math.random().toString(36).slice(2))
-      .on('postgres_changes', { event: '*', schema: 'public', table: 'monitors', filter: `family_id=eq.${k.family.id}` }, () => load())
+    refresh();
+    if (!sb || !familyId) return;
+    const ch = sb.channel('mon-' + familyId + '-' + Math.random().toString(36).slice(2))
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'monitors', filter: `family_id=eq.${familyId}` }, () => refresh())
       .subscribe();
     return () => {
       sb!.removeChannel(ch);
     };
-  }, [k.family?.id]);
+  }, [familyId]);
   return { list, reload: load };
 }
 
 function useFrame(m: Monitor | undefined, every = 5000) {
-  const [url, setUrl] = useState<string | null>(null);
+  const path = m && !m.privacy ? framePath(m) : null;
+  const [frame, setFrame] = useState<{ path: string; url: string } | null>(null);
   useEffect(() => {
-    if (!m || !sb || m.privacy) return setUrl(null);
+    if (!path || !sb) return;
     let alive = true;
     const get = async () => {
-      const r = await sb!.storage.from('photos').createSignedUrl(framePath(m), 60);
-      if (alive) setUrl(r.data?.signedUrl ?? null);
+      const r = await sb!.storage.from('photos').createSignedUrl(path, 60);
+      if (alive) setFrame(r.data?.signedUrl ? {path, url: r.data.signedUrl} : null);
     };
     get();
     const t = setInterval(get, every);
@@ -54,8 +57,8 @@ function useFrame(m: Monitor | undefined, every = 5000) {
       alive = false;
       clearInterval(t);
     };
-  }, [m?.id, m?.privacy, m?.last_seen]);
-  return url;
+  }, [path, every, m?.last_seen]);
+  return frame?.path === path ? frame.url : null;
 }
 
 export function MonitorPanel() {
@@ -170,8 +173,10 @@ export function MonitorCameraScreen() {
   const m = list?.find((x) => x.id === nav.params?.id);
   const busy = useRef(false);
   const allowed = !!sb && k.canLog && !!(k.isAdmin || k.me?.camera);
+  const path = m && !m.privacy ? framePath(m) : null;
+  const id = m?.id;
   useEffect(() => {
-    if (!ready || !m || !allowed || m.privacy) return;
+    if (!ready || !id || !allowed || !path) return;
     let active = true;
     const tick = async () => {
       if (!active || busy.current) return;
@@ -179,9 +184,9 @@ export function MonitorCameraScreen() {
       try {
         const p = await cam.current?.takePictureAsync({ quality: 0.3, shutterSound: false, skipProcessing: false });
         if (active && p?.uri) {
-          await uploadAt(framePath(m), p.uri);
+          await uploadAt(path, p.uri);
           if (!active) return;
-          const result = await sb!.from('monitors').update({ last_seen: new Date().toISOString() }).eq('id', m.id).eq('privacy', false).select('id').single();
+          const result = await sb!.from('monitors').update({ last_seen: new Date().toISOString() }).eq('id', id).eq('privacy', false).select('id').single();
           if (!active) return;
           if (result.error) throw result.error;
           setSent(new Date().toISOString());
@@ -196,7 +201,7 @@ export function MonitorCameraScreen() {
     tick();
     const t = setInterval(tick, 5000);
     return () => { active = false; clearInterval(t); };
-  }, [allowed, ready, m?.id, m?.privacy]);
+  }, [allowed, ready, id, path]);
   if (!allowed || !m) return <Page><Header title="Camera" onBack={nav.pop} /><T>{allowed && list === null ? 'Connecting…' : 'Camera access unavailable.'}</T></Page>;
   if (!perm) return null;
   if (!perm.granted)
@@ -225,10 +230,8 @@ export function DetectionScreen() {
   const nav = useNav();
   const { list } = useMonitors();
   const m = list?.find((x) => x.id === nav.params?.id);
-  const [offline, setOffline] = useState<boolean>(m?.settings?.offlineAlert ?? true);
-  useEffect(() => {
-    if (m) setOffline(m.settings?.offlineAlert ?? true);
-  }, [m?.id]);
+  const [draft, setOffline] = useState<boolean | null>(null);
+  const offline = draft ?? m?.settings?.offlineAlert ?? true;
   return (
     <Page>
       <Header title="Detection settings" onBack={nav.pop} />

@@ -4,7 +4,7 @@ import * as ImagePicker from 'expo-image-picker';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { cloud, useKobbi } from './store';
 import { useNav, Page } from './nav';
-import { Btn, Card, Chip, DateTimeSheet, Field, Link, ListRow, MonthGrid, Row, Seg, Sheet, T, fmtDate, useTheme } from './ui';
+import { Btn, Card, Chip, Field, Link, ListRow, MonthGrid, Row, Seg, Sheet, T, fmtDate, useTheme } from './ui';
 import { AVATAR_COLORS, LABELS } from './theme';
 import { Action, Entry, Input, useEntry } from './entry';
 import { ART } from './avatar';
@@ -129,14 +129,13 @@ export function Onboarding() {
   const [label, setLabel] = useState('');
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
-  const joinCode = useRef(linkJoinCode());
+  const [joinCode] = useState(linkJoinCode);
 
-  useEffect(() => {
-    if (!signedIn && (step === 'family' || step === 'baby' || step === 'join')) setStep('welcome');
-  }, [signedIn]);
-  useEffect(() => {
-    if (signedIn && (step === 'welcome' || step === 'account' || step === 'verify')) setStep('family');
-  }, [signedIn]);
+  const [previousAuth, setPreviousAuth] = useState(signedIn);
+  if (signedIn !== previousAuth) {
+    setPreviousAuth(signedIn);
+    setStep(signedIn ? 'family' : 'welcome');
+  }
 
   if (k.joinPending) return <Waiting />;
 
@@ -276,7 +275,7 @@ export function Onboarding() {
     );
 
   if (step === 'baby') return <AddBaby name={name.trim()} label={label} onBack={() => setStep('family')} />;
-  return <JoinFamily name={name.trim()} label={label} initial={joinCode.current} onBack={() => setStep('family')} />;
+  return <JoinFamily name={name.trim()} label={label} initial={joinCode} onBack={() => setStep('family')} />;
 }
 
 function Verify({ email, mode, onBack, link }: { email: string; mode: 'signup' | 'login' | 'link'; onBack: () => void; link?: boolean }) {
@@ -419,9 +418,8 @@ function JoinFamily({ name, label, initial, onBack }: { name: string; label: str
     setPrev(await k.previewInvite(cc));
     setBusy(false);
   };
-  useEffect(() => {
-    if (initial) check(initial);
-  }, []);
+  const checkInvite = React.useEffectEvent(check);
+  useEffect(() => { if (initial) void checkInvite(initial); }, [initial]);
   return (
     <Page>
       <T bold size={26}>Join a family</T>
@@ -511,9 +509,10 @@ export function SetupComplete() {
   const k = useKobbi();
   const nav = useNav();
   const photo = nav.params?.photo as string | null;
-  useEffect(() => {
+  const saveInitialPhoto = React.useEffectEvent(() => {
     if (photo && k.family) savePhoto(photo, k.family.id).then((p) => { k.updateFamily({ baby_photo: p }); autoBackup(k, p, 'baby', `${k.family?.baby_name ?? 'baby'}-profile.jpg`, photo); }).catch(() => {});
-  }, []);
+  });
+  useEffect(() => { saveInitialPhoto(); }, [photo, k.family?.id]);
   return (
     <Page>
       <T bold size={26}>You’re all set</T>
@@ -534,12 +533,13 @@ export function LinkEmail() {
   const nav = useNav();
   const [email, setEmail] = useState('');
   const [sent, setSent] = useState(false);
-  useEffect(() => {
+  const finishLink = React.useEffectEvent(() => {
     if (sent && k.user && !k.user.anon) {
       k.say('Email added — your account is saved');
       nav.pop();
     }
-  }, [k.user?.anon]);
+  });
+  useEffect(() => { finishLink(); }, [sent, k.user?.anon]);
   if (sent) return <Verify email={email} mode="link" onBack={() => setSent(false)} />;
   return (
     <Page>

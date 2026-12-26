@@ -4,11 +4,11 @@ import * as Sharing from 'expo-sharing';
 import { Ev, Family } from './types';
 import { ageDays } from './reminders';
 
-const esc = (x: unknown) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 import { fmtPct, METRICS, percentileOf } from './growth';
 import { dayTotals } from './records';
 
 import { diaperHas, sleepTotal } from './calendar';
+const esc = (x: unknown) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
 const DAY = 86400000;
 
 export function summary(evs: Ev[], days = 7, birth?: string) {

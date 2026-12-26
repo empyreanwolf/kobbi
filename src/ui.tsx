@@ -43,7 +43,7 @@ export function themeFor(s: Settings): Theme {
 
 export const useTheme = (): Theme => {
   const s = useKobbi().settings;
-  return useMemo(() => themeFor(s), [s.theme, s.night, s.nightFrom, s.nightTo, s.contrast, Math.floor(Date.now() / 600_000)]);
+  return themeFor(s);
 };
 
 /** Re-render every `ms` so timers/relative times stay fresh. */
@@ -291,7 +291,7 @@ export function Wheel({ values, value, onChange, fmt = String, width = 110, test
   const settle = useRef<any>(null);
   const lastY = useRef(idx * ITEM);
   // programmatic scrolls (mount, value changed from outside) must not be read as the user picking
-  const quietUntil = useRef(Date.now() + 600);
+  const quietUntil = useRef(0);
   const jump = (y: number) => {
     quietUntil.current = Date.now() + 400;
     ref.current?.scrollTo({ y, animated: false });
@@ -303,7 +303,7 @@ export function Wheel({ values, value, onChange, fmt = String, width = 110, test
     }
   }, [idx]);
   useEffect(() => {
-    const id = setTimeout(() => jump(idx * ITEM), 30);
+    const id = setTimeout(() => jump(lastY.current), 30);
     return () => clearTimeout(id);
   }, []);
   const pick = (y: number) => {
@@ -479,17 +479,14 @@ export function MonthGrid({ month, onMonth, selected, onSelect, cell }: { month:
 }
 
 /** Shared date & time picker sheet. */
-export function DateTimeSheet({ visible, value, onClose, onPick, title = 'Date & time', allowFuture }: { visible: boolean; value: Date; onClose: () => void; onPick: (d: Date) => void; title?: string; allowFuture?: boolean }) {
+export function DateTimeSheet(props: { visible: boolean; value: Date; onClose: () => void; onPick: (d: Date) => void; title?: string; allowFuture?: boolean }) {
+  return props.visible ? <DateTimeSheetForm {...props} /> : null;
+}
+
+function DateTimeSheetForm({ visible, value, onClose, onPick, title = 'Date & time', allowFuture }: { visible: boolean; value: Date; onClose: () => void; onPick: (d: Date) => void; title?: string; allowFuture?: boolean }) {
   const [d, setD] = useState(value);
   const [cal, setCal] = useState(false);
   const [month, setMonth] = useState(value);
-  useEffect(() => {
-    if (visible) {
-      setD(value);
-      setMonth(value);
-      setCal(false);
-    }
-  }, [visible]);
   const h12 = d.getHours() % 12 || 12;
   const pm = d.getHours() >= 12;
   const set = (h: number, m: number, isPm: boolean) => {
@@ -505,7 +502,7 @@ export function DateTimeSheet({ visible, value, onClose, onPick, title = 'Date &
     n.setHours(d.getHours(), d.getMinutes(), 0, 0);
     setD(n);
   };
-  const future = !allowFuture && d.getTime() > Date.now() + 60_000;
+  const future = !allowFuture && d.getTime() > now.getTime() + 60_000;
   return (
     <Sheet visible={visible} title={title} onClose={onClose}>
       <Seg options={[['y', 'Yesterday'], ['t', 'Today'], ['c', 'Calendar']]} value={cal ? 'c' : sameDay(d, now) ? 't' : sameDay(d, yest) ? 'y' : 'c'} onChange={(k) => {

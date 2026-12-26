@@ -16,17 +16,17 @@ export function useSavedGuides() {
   useEffect(() => {
     if (!active) return;
     let live = true;
-    setReady(false);
+    const say = k.say;
     AsyncStorage.getItem(SAVED_GUIDES).then((raw) => {
       if (!live) return;
       const items = JSON.parse(raw ?? '[]');
       setSaved(Array.isArray(items) ? items : []);
       setReady(true);
     }).catch(() => {
-      if (live) k.say('Couldn’t read saved guides. Reopen Resources to try again.');
+      if (live) say('Couldn’t read saved guides. Reopen Resources to try again.');
     });
     return () => { live = false; };
-  }, [active]);
+  }, [active, k.say]);
 
   async function toggle(title: string) {
     if (!ready) return;

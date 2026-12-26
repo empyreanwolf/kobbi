@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Linking, Platform, Pressable, Share, Text, View } from 'react-native';
+import { Linking, Platform, Pressable, Text } from 'react-native';
 import * as LocalAuthentication from 'expo-local-authentication';
 import * as Notifications from 'expo-notifications';
 import { useKobbi } from './store';
@@ -34,7 +34,7 @@ export function RestPanel() {
   const [val, setVal] = useState('');
   useEffect(() => {
     estimateLastNight(k.events.filter((e) => e.member_id === k.meId)).then(setEst);
-  }, []);
+  }, [k.events, k.meId]);
   const override = rest.today?.data?.hours as number | undefined;
   const hours = override ?? est;
   const cur = mood.today?.data?.mood;

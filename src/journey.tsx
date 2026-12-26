@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { Linking, Platform, Pressable, Text, View, useWindowDimensions } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as Print from 'expo-print';
@@ -282,7 +282,6 @@ function Memories() {
 
 /* ---------------- doctor visit ---------------- */
 export function VisitScreen() {
-  const k = useKobbi();
   const nav = useNav();
   const [days, setDays] = useState(7);
   const [o, setO] = useState<ReportOpts>({ care: true, growth: true, symptoms: false, development: false, output: false, questions: '' });

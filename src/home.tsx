@@ -15,7 +15,7 @@ import { blooms, DECOR, placedDecor } from './game';
 import { contextualTips, estimateLastNight } from './wellbeing';
 import { isMonthBirthday, monthAge } from './gallery';
 import { useMonitors } from './monitor';
-import { Ev, Family, Member, Shortcut } from './types';
+import { Member, Shortcut } from './types';
 
 function greeting(label: string, night: boolean, sleeping: boolean, baby: string) {
   const h = new Date().getHours();
@@ -58,7 +58,7 @@ function Nursery({ me, sleeping, reduce, tired, party }: { me?: Member; sleeping
   const t = useTheme();
   const night = t.dark;
   const decor = placedDecor(k.events);
-  const bl = useMemo(() => (k.family ? blooms(k.events, k.family.baby_birth) : { total: 0, thisWeek: 0 }), [k.events.length]);
+  const bl = useMemo(() => (k.family ? blooms(k.events, k.family.baby_birth) : { total: 0, thisWeek: 0 }), [k.events, k.family]);
   const wall = night ? '#1C1007' : '#FBF4EA';
   const floor = night ? '#2A1808' : '#EAD7BE';
   const babyH = 54;
@@ -146,7 +146,7 @@ export function HomeScreen() {
   const [restH, setRestH] = useState<number | null>(null);
   useEffect(() => {
     if (top && new Date().getHours() < 12) estimateLastNight(events.filter((e) => e.member_id === k.meId)).then(setRestH);
-  }, [top]);
+  }, [top, events, k.meId]);
   if (!family) return null;
   const birthday = isMonthBirthday(family.baby_birth);
   const months = monthAge(family.baby_birth);
@@ -450,13 +450,14 @@ function MoreSheet({ visible, onClose, go, editShortcuts }: { visible: boolean; 
   );
 }
 
-function ShortcutsSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+function ShortcutsSheet(props: { visible: boolean; onClose: () => void }) {
+  return props.visible ? <ShortcutsSheetForm {...props} /> : null;
+}
+
+function ShortcutsSheetForm({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const k = useKobbi();
   const [list, setList] = useState<Shortcut[]>(k.settings.shortcuts);
   const [replace, setReplace] = useState<number | null>(null);
-  useEffect(() => {
-    if (visible) setList(k.settings.shortcuts);
-  }, [visible]);
   const move = (i: number, d: number) => {
     const n = [...list];
     [n[i], n[i + d]] = [n[i + d], n[i]];
@@ -497,7 +498,11 @@ function nextRecipient(k: ReturnType<typeof useKobbi>, r?: string) {
   return opts[(opts.indexOf(r ?? 'duty') + 1) % opts.length];
 }
 
-function FeedReminderSheet({ visible, onClose, at }: { visible: boolean; onClose: () => void; at: number | null }) {
+function FeedReminderSheet(props: { visible: boolean; onClose: () => void; at: number | null }) {
+  return props.visible ? <FeedReminderSheetForm {...props} /> : null;
+}
+
+function FeedReminderSheetForm({ visible, onClose, at }: { visible: boolean; onClose: () => void; at: number | null }) {
   const k = useKobbi();
   const rule = k.family?.prefs?.feed ?? {};
   const [when, setWhen] = useState<Date>(() => at ? new Date(at) : new Date(Date.now() + 3 * H));
@@ -505,14 +510,6 @@ function FeedReminderSheet({ visible, onClose, at }: { visible: boolean; onClose
   const [recipient, setRecipient] = useState(rule.recipient ?? 'duty');
   const [early, setEarly] = useState(rule.earlyCancel !== false);
   const [time, setTime] = useState(false);
-  useEffect(() => {
-    if (visible) {
-      setWhen(at ? new Date(at) : new Date(Date.now() + 3 * H));
-      setChanged(false);
-      setRecipient(rule.recipient ?? 'duty');
-      setEarly(rule.earlyCancel !== false);
-    }
-  }, [visible]);
   const save = async (extra: any = {}) => {
     await k.updatePrefs({ feed: { ...rule, recipient, earlyCancel: early, ...(changed ? { at: when.toISOString(), setAt: new Date().toISOString() } : {}), ...extra } as any });
     onClose();
@@ -534,17 +531,15 @@ function FeedReminderSheet({ visible, onClose, at }: { visible: boolean; onClose
   );
 }
 
-function DiaperReminderSheet({ visible, onClose, at }: { visible: boolean; onClose: () => void; at: number | null }) {
+function DiaperReminderSheet(props: { visible: boolean; onClose: () => void; at: number | null }) {
+  return props.visible ? <DiaperReminderSheetForm {...props} /> : null;
+}
+
+function DiaperReminderSheetForm({ visible, onClose, at }: { visible: boolean; onClose: () => void; at: number | null }) {
   const k = useKobbi();
   const rule = k.family?.prefs?.diaper ?? {};
   const [every, setEvery] = useState(rule.everyH ?? 3);
   const [recipient, setRecipient] = useState(rule.recipient ?? 'duty');
-  useEffect(() => {
-    if (visible) {
-      setEvery(rule.everyH ?? 3);
-      setRecipient(rule.recipient ?? 'duty');
-    }
-  }, [visible]);
   const save = async (extra: any = {}) => {
     await k.updatePrefs({ diaper: { ...rule, everyH: every, recipient, ...extra } });
     onClose();
@@ -596,7 +591,7 @@ function useNotes(): Note[] {
     }
     if (k.isAdmin) for (const m of k.members.filter((x) => x.status === 'pending')) out.push({ id: 'join' + m.id, at: m.created_at ?? new Date().toISOString(), title: 'Family invitation', sub: `${m.label} · Pending approval`, cat: 'family', go: () => nav.push('family') });
     return out.sort((a, b) => b.at.localeCompare(a.at));
-  }, [k.events, k.handovers, k.members, k.isAdmin, tick, nav]);
+  }, [k.events, k.handovers, k.members, k.isAdmin, k.meId, tick, nav]);
 }
 function useUnread() {
   const k = useKobbi();
@@ -606,7 +601,6 @@ function useUnread() {
 export function NotificationsScreen() {
   const k = useKobbi();
   const nav = useNav();
-  const t = useTheme();
   const [f, setF] = useState<'all' | 'care' | 'family' | 'monitor'>('all');
   const [, force] = useState(0);
   const tick = useTick(15_000);

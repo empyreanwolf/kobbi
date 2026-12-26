@@ -8,7 +8,6 @@ import { memberName } from './records';
 
 export function QuestsScreen() {
   const k = useKobbi();
-  const nav = useNav();
   const [tab, setTab] = useState<'today' | 'rewards' | 'scrapbook'>('today');
   if (!k.family) return null;
   if (!k.settings.questsOn)
@@ -33,7 +32,7 @@ function TodayWins() {
   const nav = useNav();
   const t = useTheme();
   const ledger = useMemo(() => brickLedger(k.events), [k.events]);
-  const bl = useMemo(() => blooms(k.events, k.family!.baby_birth), [k.events]);
+  const bl = useMemo(() => blooms(k.events, k.family!.baby_birth), [k.events, k.family]);
   const quests = todaysQuests();
   return (
     <>
@@ -67,7 +66,7 @@ export function ProgressScreen() {
   const nav = useNav();
   const [hist, setHist] = useState(false);
   const ledger = useMemo(() => brickLedger(k.events), [k.events]);
-  const bl = useMemo(() => blooms(k.events, k.family!.baby_birth), [k.events]);
+  const bl = useMemo(() => blooms(k.events, k.family!.baby_birth), [k.events, k.family]);
   const lines = [...ledger.lines].sort((a, b) => b.at.localeCompare(a.at)).slice(0, 80);
   return (
     <Page>

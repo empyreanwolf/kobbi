@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useEffectEvent } from 'react';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useKobbi } from './store';
@@ -37,7 +37,7 @@ export function useReminderScheduler() {
     JSON.stringify(events.filter(e => e.type === 'pump' && e.ml).slice(0,6).map(e => e.ml)),
   ].join('|');
 
-  useEffect(() => {
+  const schedule = useEffectEvent(() => {
     if (Platform.OS === 'web' || !ready) return;
     chain = chain
       .then(async () => {
@@ -86,7 +86,8 @@ export function useReminderScheduler() {
         }
       })
       .catch(() => {});
-  }, [sig]);
+  });
+  useEffect(() => { schedule(); }, [sig]);
 }
 
 /** One-off nudge, e.g. nursing side switch. Returns an id to cancel. */
