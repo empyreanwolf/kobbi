@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { ActivityIndicator, Linking, Platform, View } from 'react-native';
 import * as Location from 'expo-location';
 import Svg, { Circle, Text as SText } from 'react-native-svg';
@@ -215,12 +215,13 @@ function Nearby() {
 }
 
 /* ---------------- Singapore GP directory (works offline) ---------------- */
+const clinicLabels = clinics.map(c => [c.name, c.area, c.address, c.phone].join(' ').toLowerCase());
 function filterClinics(query: string, area: string, allDay: boolean) {
   const words = query.toLowerCase().trim().split(/\s+/);
-  return clinics.filter((clinic) => {
+  return clinics.filter((clinic, index) => {
     if (area && !clinic.area.split(' / ').includes(area)) return false;
     if (allDay && !ALL_DAY.test(clinic.hours)) return false;
-    const label = [clinic.name, clinic.area, clinic.address, clinic.phone].join(' ').toLowerCase();
+    const label = clinicLabels[index];
     return words.every((word) => label.includes(word));
   });
 }
@@ -233,7 +234,7 @@ function Directory() {
   const [showAreas, setShowAreas] = useState(false);
   const [allDay, setAllDay] = useState(false);
   const [limit, setLimit] = useState(8);
-  const matches = filterClinics(query, area, allDay);
+  const matches = useMemo(() => filterClinics(query, area, allDay), [query, area, allDay]);
   function reset() {
     setQuery('');
     setArea('');

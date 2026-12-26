@@ -5,4 +5,4 @@ export const SUPABASE_KEY = process.env.EXPO_PUBLIC_SUPABASE_ANON_KEY || 'sb_pub
 
 /** Developer mode: one-tap quick start without login, sample data, Village sandbox and dev tools.
  *  Turn off (false) before a public release. */
-export const DEV_MODE = true;
+export const DEV_MODE = __DEV__ || process.env.EXPO_PUBLIC_KOBBI_DEMO === '1';

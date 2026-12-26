@@ -1,7 +1,7 @@
 name: App checks
 on:
   push:
-    branches: ['audit/kobbi-*']
+    branches: [main, 'audit/kobbi-*']
 permissions:
   contents: read
 jobs:
@@ -31,7 +31,94 @@ jobs:
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node checks/web.cjs
           # Build a separate test-only bundle with local persistence and fixture records.
           sed -i 's/export const cloud = !!(SB_URL && SB_KEY);/export const cloud = false;/' src/store.tsx
-          node_modules/.bin/expo export --platform web --output-dir offline
+          EXPO_PUBLIC_KOBBI_DEMO=1 node_modules/.bin/expo export --platform web --output-dir offline
           git restore src/store.tsx
           python3 -m http.server 8091 --bind 127.0.0.1 --directory offline &
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node checks/web.cjs --family
+  android:
+    if: github.ref_name == 'main' || startsWith(github.ref_name, 'audit/kobbi-android')
+    runs-on: ubuntu-latest
+    timeout-minutes: 55
+    permissions:
+      contents: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Reuse a tested APK for this exact commit
+        id: reuse
+        if: github.ref_name == 'main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(gh run list --commit "$GITHUB_SHA" --workflow app-checks.yml --status success --json databaseId,headBranch --jq '[.[] | select(.headBranch | startswith("audit/kobbi-android"))][0].databaseId // empty')
+          if [[ -n "$run" ]] && gh run download "$run" -n Kobbi-Android -D "$RUNNER_TEMP/apk"; then
+            echo "hit=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-node@v4
+        if: steps.reuse.outputs.hit != 'true'
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: expo/expo-github-action@v8
+        if: steps.reuse.outputs.hit != 'true'
+        with:
+          eas-version: latest
+          token: ${{ secrets.EXPO_TOKEN }}
+      - name: Build signed standalone APK on GitHub
+        if: steps.reuse.outputs.hit != 'true'
+        env:
+          ORG_GRADLE_PROJECT_reactNativeArchitectures: armeabi-v7a,arm64-v8a,x86_64,x86
+          GRADLE_OPTS: -Dorg.gradle.workers.max=3 -Dorg.gradle.daemon=false
+        run: |
+          npm ci
+          mkdir -p "$RUNNER_TEMP/apk"
+          code=$(git rev-list --count HEAD)
+          jq --argjson code "$code" '.expo.android.versionCode = ([.expo.android.versionCode, $code] | max)' app.json > app.tmp && mv app.tmp app.json
+          python3 -m pip install pexpect
+          env -u CI python3 - <<'PY'
+          import os, pexpect, sys
+          child = pexpect.spawn('eas', ['build','--platform','android','--profile','preview','--local','--output',os.environ['RUNNER_TEMP']+'/apk/Kobbi.apk'], encoding='utf8', codec_errors='replace', timeout=2700)
+          child.logfile_read = sys.stdout
+          if child.expect(['Generate a new Android Keystore',pexpect.EOF]) == 0:
+              child.sendline('y')
+              child.expect(pexpect.EOF)
+          child.close()
+          sys.exit(child.exitstatus if child.exitstatus is not None else 1)
+          PY
+      - name: Verify Android signature and application ID
+        run: |
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          cd "$RUNNER_TEMP/apk"
+          "$tools/apksigner" verify --verbose --print-certs Kobbi.apk
+          "$tools/aapt" dump badging Kobbi.apk > "$RUNNER_TEMP/package.txt"
+          grep "^package: name='com.inkmaginary.kobbi' " "$RUNNER_TEMP/package.txt"
+          grep '^native-code:' "$RUNNER_TEMP/package.txt"
+          sha256sum Kobbi.apk > Kobbi.apk.sha256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kobbi-Android
+          path: ${{ runner.temp }}/apk/Kobbi.apk*
+          compression-level: 0
+          if-no-files-found: error
+  publish:
+    if: github.ref_name == 'main'
+    needs: [check, android]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    concurrency: kobbi-android-publish
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Kobbi-Android
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum -c Kobbi.apk.sha256
+          [[ $(gh api "repos/$GH_REPO/commits/main" --jq .sha) == "$GITHUB_SHA" ]] || exit 0
+          tag="android-$GITHUB_RUN_NUMBER"
+          gh release create "$tag" Kobbi.apk Kobbi.apk.sha256 --target "$GITHUB_SHA" --latest --title "Kobbi for Android · $GITHUB_RUN_NUMBER" --notes "Install Kobbi.apk on Android. Built from $GITHUB_SHA. The SHA-256 checksum is attached."

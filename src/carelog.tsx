@@ -4,7 +4,7 @@ import { Pressable, View } from 'react-native';
 import { useKobbi } from './store';
 import { useNav, Page } from './nav';
 import { Btn, Card, Chip, Confirm, DateTimeSheet, Empty, Field, Header, Link, ListRow, MlInput, MonthGrid, Row, Seg, Sheet, Stat, T, Tile, fmtDate, fmtWhen, sameDay, useTheme, useTick } from './ui';
-import { Batch, CARE_TYPES, DAY, activeBatches, dayTotals, describe, fmtClock, fmtMin, freshness, memberName, onDay, remaining, STORAGE_SOURCE } from './records';
+import { Batch, CARE_TYPES, DAY, activeBatches, dayTotals, eventsOn, describe, fmtClock, fmtMin, freshness, memberName, onDay, remaining, STORAGE_SOURCE } from './records';
 import { DiaperSheet, PastSleepSheet, StartSleepSheet, WakeSheet } from './flows';
 import { activeSleep } from './reminders';
 import { STORAGE_SHEET } from './wellbeing';
@@ -111,17 +111,18 @@ function Calendar({ openDay }: { openDay: (d: Date) => void }) {
   const [kind, setKind] = useState<'milk' | 'sleep' | 'diaper' | 'growth'>('milk');
   const [month, setMonth] = useState(new Date());
   const [sel, setSel] = useState<Date | null>(null);
+  const minute = useTick(60_000);
   const totals = useMemo(() => {
     const m = new Map<string, ReturnType<typeof dayTotals>>();
     const days = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
     for (let i = 1; i <= days; i++) {
       const d = new Date(month.getFullYear(), month.getMonth(), i);
-      if (d > new Date()) break;
+      if (+d > minute) break;
       m.set(d.toDateString(), dayTotals(k.events, d));
     }
     return m;
-  }, [k.events, month]);
-  const growthOn = (d: Date) => k.events.find((e) => e.type === 'growth' && onDay(e.started_at, d));
+  }, [k.events, month, minute]);
+  const growthOn = (d: Date) => totals.get(d.toDateString())?.records.find(e => e.type === 'growth');
   const cell = (d: Date) => {
     const x = totals.get(d.toDateString());
     if (!x) return null;
@@ -412,7 +413,7 @@ function BabySleep() {
   const [sheet, setSheet] = useState<null | 'start' | 'wake' | 'past'>(null);
   const [edit, setEdit] = useState<Ev | null>(null);
   const [weekOf, setWeekOf] = useState<Date | null>(null);
-  const sleeps = k.events.filter((e) => e.type === 'sleep');
+  const sleeps = useMemo(() => k.events.filter((e) => e.type === 'sleep'), [k.events]);
   const running = activeSleep(k.events);
   const today = new Date();
   const tot = dayTotals(k.events, today);
@@ -425,8 +426,11 @@ function BabySleep() {
   };
   const weekDays = (start: Date) => Array.from({ length: 7 }, (_, i) => new Date(start.getFullYear(), start.getMonth(), start.getDate() + i)).filter((d) => d <= new Date());
   const ws = weekOf ?? weekStart(today);
-  const recorded = (d: Date) => sleeps.some((e) => sleptOn(e, d));
-  const weeks = (() => {
+  const recorded = (d: Date) => {
+    const { day, overlap } = eventsOn(k.events, d);
+    return overlap.length > 0 || day.some(e => e.type === 'sleep' && sleptOn(e, d));
+  };
+  const weeks = view !== 'trends' ? [] : (() => {
     const out: { start: Date; avg: number; days: number }[] = [];
     for (let w = 0; w < 8; w++) {
       const s = weekStart(new Date(today.getFullYear(), today.getMonth(), today.getDate() - w * 7));

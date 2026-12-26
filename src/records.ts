@@ -82,16 +82,41 @@ export function describe(e: Ev): { icon: string; title: string; detail: string; 
 /** Records that belong in the shared care history (not duty/quest/mood/photo bookkeeping). */
 export const CARE_TYPES = new Set(['feed', 'pump', 'sleep', 'diaper', 'supplement', 'temp', 'solid', 'note', 'growth', 'milestone']);
 
+// The store replaces the events array on each change. Index it once for calendar,
+// daily totals, reports and trends. Keep ongoing and overnight sessions separate.
+type DayIndex = { zone: string; days: Map<string, Ev[]>; crossing: Ev[] };
+const indexes = new WeakMap<Ev[], DayIndex>();
+export function eventsOn(evs: Ev[], date: Date) {
+  const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  let index = indexes.get(evs);
+  if (!index || index.zone !== zone) {
+    index = { zone, days: new Map(), crossing: [] };
+    for (const e of evs) {
+      const key = new Date(e.started_at).toDateString();
+      let bucket = index.days.get(key);
+      if (!bucket) index.days.set(key, bucket = []);
+      bucket.push(e);
+      if (e.type === 'sleep' && (!e.ended_at || new Date(e.ended_at).toDateString() !== key)) index.crossing.push(e);
+    }
+    indexes.set(evs, index);
+  }
+  const key = date.toDateString();
+  const day = index.days.get(key) ?? [];
+  const start = new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime();
+  const overlap = index.crossing.filter(e => Date.parse(e.started_at) < start && (!e.ended_at || Date.parse(e.ended_at) > start));
+  return { day, overlap };
+}
+
 export function dayTotals(evs: Ev[], d: Date) {
-  const day = evs.filter((e) => onDay(e.started_at, d));
+  const { day, overlap } = eventsOn(evs, d);
   const bottle = day.filter((e) => e.type === 'feed' && e.subtype !== 'nursing').reduce((a, e) => a + (e.ml ?? 0), 0);
   const nursingMeasured = day.filter((e) => e.type === 'feed' && e.subtype === 'nursing').reduce((a, e) => a + (e.data?.measured_ml ?? 0), 0);
   const pumped = day.filter((e) => e.type === 'pump').reduce((a, e) => a + (e.ml ?? 0), 0);
   const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
-  const sleepMs = sleepTotal(evs, start, end);
+  const sleepMs = sleepTotal(overlap.length ? day.concat(overlap) : day, start, end);
   return {
-    records: day,
+    records: day.slice(),
     bottle,
     nursingMeasured,
     pumped,

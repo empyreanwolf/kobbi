@@ -1223,12 +1223,16 @@ function art(c,id,n,preview=false){
   [...slot.options].forEach((o,i)=>{o.hidden=o.disabled=i>=limit;o.textContent=(mode===3?words[i]:(mode>=4?'Photo ':'Month ')+(i+1))+(photos[i]?' ✓':'')});
   auto.hidden=true;
   cancelAnimationFrame(frame);
-  ready=missing().length===0;
-  retry.hidden=ready||loading;stickerButton.disabled=!ready;
+  const absent=missing();
+  const needed=absent.filter(k=>!loading.has(k)&&!failed.has(k));
+  if(needed.length)void fetchArt(needed);
+  const waiting=absent.some(k=>loading.has(k));
+  ready=absent.length===0;
+  retry.hidden=ready||waiting;stickerButton.disabled=!ready;
   if(!ready){
    drag=null;hits=[];canvas.width=1;canvas.height=1;
    $('out').disabled=$('shareIt').disabled=lookPanel.hidden=true;
-   hint.textContent=loading?'Loading artwork…':'Artwork unavailable. Retry or choose another design.';
+   hint.textContent=waiting?'Loading artwork…':'Artwork unavailable. Retry or choose another design.';
    return
   }
   const chosen=photos[slotKey()];
@@ -1301,7 +1305,8 @@ function art(c,id,n,preview=false){
  }
  $('out').onclick=()=>save('save');$('shareIt').onclick=()=>save('share');
  if(local){$('shareIt').hidden=true;$('out').textContent='Download JPG'}
- let loading=false,saving=false;
+ const loading=new Set(),failed=new Set();
+ let saving=false;
  const retry=document.createElement('button');retry.textContent='Retry artwork';
  $('many').parentNode.insertBefore(retry,$('many'));
  function missing(){
@@ -1313,15 +1318,16 @@ function art(c,id,n,preview=false){
   return needed.filter(k=>!assets[k])
  }
  async function fetchArt(keys){
-  loading=true;refresh();
   await Promise.all(keys.map(async key=>{
-   try{assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')}catch{return}
-   if(!ready&&!missing().length)refresh()
+   loading.add(key);
+   try{assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')}
+   catch{failed.add(key)}
+   finally{loading.delete(key)}
   }));
-  loading=false;if(!ready)refresh()
+  if(!ready)refresh()
  }
- retry.onclick=()=>fetchArt(missing());
- await fetchArt(['baby','rug','dolls','peek','portraits','frames','heritage','festivals','story']);
+ retry.onclick=()=>{failed.clear();refresh()};
+ refresh();
 }
 
 

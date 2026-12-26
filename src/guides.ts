@@ -644,12 +644,13 @@ function searchable(value: string) {
     .replace(/[-–—&’']/g, ' ').trim();
 }
 
+const guideText = GUIDES.map(g => searchable([g.title, g.detail, g.src, g.cat].join(' ')));
 export function findGuides(query: string, topic: string, savedOnly: boolean, saved: string[]) {
   const terms = searchable(query).split(/\s+/);
-  return GUIDES.filter((guide) => {
+  return GUIDES.filter((guide, i) => {
     if (topic && guide.cat !== topic) return false;
     if (savedOnly && !saved.includes(guide.title)) return false;
-    const text = searchable([guide.title, guide.detail, guide.src, guide.cat].join(' '));
+    const text = guideText[i];
     return terms.every((term) => text.includes(term));
   });
 }

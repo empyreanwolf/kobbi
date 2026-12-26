@@ -129,7 +129,8 @@ interface Api extends State {
 const Ctx = createContext<Api | null>(null);
 export const useKobbi = () => useContext(Ctx)!;
 
-const sortEv = (a: Ev[]) => [...a].sort((x, y) => Date.parse(y.started_at) - Date.parse(x.started_at));
+const sortEv = (a: Ev[]) => a.map(row => ({row, time: Date.parse(row.started_at)}))
+  .sort((x, y) => y.time - x.time).map(item => item.row);
 export const defaultSettings: Settings = {
   theme: 'oat', night: 'auto', nightFrom: 21, nightTo: 6, contrast: false, reduceMotion: false, largeText: false,
   shortcuts: ['feed', 'diaper', 'pump'], wakeToFeed: true, remindersOn: true, stashOn: false, monitorOn: true, questsOn: true,
@@ -174,7 +175,11 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
   // ids this phone changed in the last few seconds: their realtime echoes can arrive late and are skipped,
   // so a quick second edit isn't briefly undone by the echo of the first
   const recentLocal = useRef(new Map<string, number>());
-  const markLocal = (id: string) => recentLocal.current.set(id, Date.now());
+  const markLocal = (id: string) => {
+    const now = Date.now();
+    for (const [key, time] of recentLocal.current) if (now - time >= 6000) recentLocal.current.delete(key);
+    recentLocal.current.set(id, now);
+  };
 
   // ---------- offline outbox ----------
   const outbox = useRef<Op[]>([]);
