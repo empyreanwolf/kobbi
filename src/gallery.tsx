@@ -14,19 +14,14 @@ import { brickLedger, milkJourney } from './game';
 import { memberName } from './records';
 import { Ev } from './types';
 
+import { ageParts } from './calendar';
+
 export function monthAge(birth: string, at = new Date()) {
-  const b = new Date(birth + 'T00:00:00');
-  let m = (at.getFullYear() - b.getFullYear()) * 12 + at.getMonth() - b.getMonth();
-  const lastDay = new Date(at.getFullYear(), at.getMonth() + 1, 0).getDate();
-  if (at.getDate() < Math.min(b.getDate(), lastDay)) m--;
-  return Math.max(0, m);
+  return ageParts(birth, at).months;
 }
 export function isMonthBirthday(birth: string, at = new Date()) {
-  const b = new Date(birth + 'T00:00:00');
-  const lastDay = new Date(at.getFullYear(), at.getMonth() + 1, 0).getDate();
-  if (at.getDate() !== Math.min(b.getDate(), lastDay)) return false;
-  const m = (at.getFullYear() - b.getFullYear()) * 12 + at.getMonth() - b.getMonth();
-  return m >= 1 && m <= 12;
+  const { months, days } = ageParts(birth, at);
+  return months >= 1 && months <= 12 && days === 0;
 }
 
 /** Monthly portraits live as photo events with data.month (1–12). */
@@ -57,7 +52,7 @@ export function GalleryPanel() {
           onPress={() => window.open('/keepsakes.html', '_blank', 'noopener,noreferrer')} />
       )}
       <ListRow testID="gallery-studio" icon="🎨" title="Baby Studio" sub="150 face poses, scenes, costumes and first-year posters" onPress={() => nav.push('studio')} />
-      <T sub size={12}>Empty months aren't missing tasks. Nothing here is shared with the community.</T>
+      <T sub size={12}>Empty months aren’t missing tasks. Nothing here is shared with the community.</T>
       <Row>
         <Btn label="Year-one collection" kind="soft" style={{ flex: 1 }} onPress={() => nav.push('exportMemories')} />
         <Btn label="Create a portrait" style={{ flex: 1 }} onPress={() => nav.push('portrait', { m: Math.min(12, Math.max(1, now)) })} />
@@ -192,7 +187,7 @@ export function PortraitScreen() {
         </Sheet>
         <Sheet visible={info} title="How your photo is used" onClose={() => setInfo(false)}>
           <T>• Styles are frames and backgrounds added on your phone. No AI service is used in this version, and nothing is generated for a later age.</T>
-          <T>• The finished portrait is stored in your family's private storage. The original stays in your photo library, untouched.</T>
+          <T>• The finished portrait is stored in your family’s private storage. The original stays in your photo library, untouched.</T>
           <T>• Delete it any time from the month in the gallery.</T>
         </Sheet>
       </Page>
@@ -294,7 +289,7 @@ export function ExportMemoriesScreen() {
       <ListRow title={`Year-one summary${out === 'summary' ? ' · Selected' : ''}`} sub="Feeds, intake and family teamwork" onPress={() => setOut('summary')} />
       {out === 'collage' ? (
         <View ref={ref} collapsable={false} style={{ alignSelf: 'center', backgroundColor: '#FBF4EA', padding: 10, gap: 6 }}>
-          <Text style={{ textAlign: 'center', fontWeight: '800', color: '#3F3127' }}>{f.baby_name}'s first year</Text>
+          <Text style={{ textAlign: 'center', fontWeight: '800', color: '#3F3127' }}>{f.baby_name}’s first year</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', width: 3 * 92 + 12, gap: 6 }}>
             {months.map((e, i) => <Thumb key={i} e={e} size={92} />)}
           </View>

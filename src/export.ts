@@ -8,23 +8,25 @@ const esc = (x: unknown) => String(x ?? '').replace(/[&<>"]/g, (c) => ({ '&': '&
 import { fmtPct, METRICS, percentileOf } from './growth';
 import { dayTotals } from './records';
 
+import { diaperHas, sleepTotal } from './calendar';
 const DAY = 86400000;
 
 export function summary(evs: Ev[], days = 7, birth?: string) {
   // a 4-day-old baby's "daily average" must divide by 4, not 7
   if (birth) days = Math.max(1, Math.min(days, ageDays(birth) + 1));
-  const since = Date.now() - days * DAY;
-  const r = evs.filter((e) => new Date(e.started_at).getTime() >= since);
+  const now = Date.now();
+  const since = now - days * DAY;
+  const r = evs.filter((e) => Date.parse(e.started_at) >= since && Date.parse(e.started_at) <= now);
   const sum = (f: (e: Ev) => boolean) => r.filter(f).reduce((a, e) => a + (e.ml ?? 0), 0);
-  const sleepMs = r.filter((e) => e.type === 'sleep' && e.ended_at).reduce((a, e) => a + new Date(e.ended_at!).getTime() - new Date(e.started_at).getTime(), 0);
+  const sleepMs = sleepTotal(evs, since, now, now);
   const per = (n: number) => (n / days).toFixed(1);
   return {
     feedsPerDay: per(r.filter((e) => e.type === 'feed').length),
     mlPerDay: { formula: Math.round(sum((e) => e.type === 'feed' && e.subtype === 'formula') / days), ebm: Math.round(sum((e) => e.type === 'feed' && e.subtype === 'ebm') / days), combo: Math.round(sum((e) => e.type === 'feed' && e.subtype === 'combo') / days) },
     nursingPerDay: per(r.filter((e) => e.type === 'feed' && e.subtype === 'nursing').length),
     sleepHPerDay: (sleepMs / 3600000 / days).toFixed(1),
-    wetPerDay: per(r.filter((e) => e.type === 'diaper' && e.subtype !== 'dirty').length),
-    dirtyPerDay: per(r.filter((e) => e.type === 'diaper' && e.subtype !== 'wet').length),
+    wetPerDay: per(r.filter((e) => diaperHas(e, 'wet')).length),
+    dirtyPerDay: per(r.filter((e) => diaperHas(e, 'dirty')).length),
     supplements: [...new Set(r.filter((e) => e.type === 'supplement' && ['Vitamin D drops', 'Probiotic', 'Baby meds'].includes(e.subtype ?? '')).map((e) => e.subtype))],
     temps: r.filter((e) => e.type === 'temp').slice(0, 5).map((e) => `${e.data?.c} °C (${new Date(e.started_at).toLocaleString()})`),
   };

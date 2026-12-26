@@ -134,7 +134,7 @@ function MiniMap({ me, places, size }: { me: { lat: number; lon: number }; place
         })}
         <Circle cx={c} cy={c} r={7} fill={t.accent} stroke="#fff" strokeWidth={2} />
       </Svg>
-      <T sub size={10}>You're in the middle · outer ring ≈ {max.toFixed(1)} km · green = open 24/7</T>
+      <T sub size={10}>You’re in the middle · outer ring ≈ {max.toFixed(1)} km · green = open 24/7</T>
     </View>
   );
 }
@@ -209,7 +209,7 @@ function Nearby() {
       {kind && (
         <Btn kind="ghost" label="Search Google Maps instead" onPress={() => Linking.openURL(`https://www.google.com/maps/search/${encodeURIComponent((kind === 'gp' ? 'GP clinic' : kind === 'peds' ? 'pediatrician' : kind === 'h24' ? '24 hour clinic' : "children's emergency") + ' open now')}${me ? `/@${me.lat},${me.lon},14z` : ''}`)} />
       )}
-      <T sub size={10}>✅ = checked against the hospital's website. Other results: map data © OpenStreetMap contributors; GP positions contain information from OneMap; hours may be out of date — call ahead.</T>
+      <T sub size={10}>✅ = checked against the hospital’s website. Other results: map data © OpenStreetMap contributors; GP positions contain information from OneMap; hours may be out of date — call ahead.</T>
     </>
   );
 }

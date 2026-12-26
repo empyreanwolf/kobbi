@@ -768,7 +768,7 @@ export function SupplementsScreen() {
         </>
       ) : (
         <>
-          <T sub size={13}>Only you see these. They never appear in the baby's shared timeline.</T>
+          <T sub size={13}>Only you see these. They never appear in the baby’s shared timeline.</T>
           {MY_SUPPS.map((n) => {
             const today = myToday(n);
             const counter = n === 'Water' || n === 'Coffee';
@@ -789,7 +789,7 @@ export function SupplementsScreen() {
           await k.addEvent({ type: 'supplement', subtype: sel!, started_at: when.toISOString(), data: amount.trim() ? { amount: amount.trim() } : {} });
           k.say(`${sel} logged`);
           setSel(null);
-        }} /> : <T sub>View only · you can't log.</T>}
+        }} /> : <T sub>View only · you can’t log.</T>}
         {selLog ? <Btn label="Review today's entry" kind="ghost" onPress={() => { setSel(null); nav.push('editRecord', { id: selLog.id }); }} /> : null}
         <DateTimeSheet visible={time} value={when} onClose={() => setTime(false)} onPick={setWhen} />
       </Sheet>
@@ -861,7 +861,7 @@ export function QuickRecordScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {FOODS.map((f) => <Chip small key={f} label={f} on={food === f} onPress={() => setFood(f)} />)}
           </View>
-          {hit ? <Card style={{ borderColor: t.danger }}><T bold>Saved allergen label: {hit}</T><T sub size={13}>This is your family's reminder only — it can't tell you whether a food is safe.</T></Card> : null}
+          {hit ? <Card style={{ borderColor: t.danger }}><T bold>Saved allergen label: {hit}</T><T sub size={13}>This is your family’s reminder only — it can’t tell you whether a food is safe.</T></Card> : null}
           <Field label="Amount · Optional" placeholder="Quantity and unit, e.g. 2 tbsp" value={amt} onChangeText={setAmt} />
           <ListRow title="Date and time" sub={fmtWhen(when)} onPress={() => setTime(true)} />
           <Field label="Observation" placeholder="Add a note, e.g. liked it, rash, refused" value={obs} onChangeText={setObs} />
@@ -892,7 +892,7 @@ export function QuickRecordScreen() {
       </Sheet>
       <DateTimeSheet visible={time} value={when} onClose={() => setTime(false)} onPick={setWhen} />
       <Sheet visible={allergy} title="Saved allergens" onClose={() => setAllergy(false)}>
-        <T sub size={13}>Labels your family wants reminding about. They can't establish whether a food is safe.</T>
+        <T sub size={13}>Labels your family wants reminding about. They can’t establish whether a food is safe.</T>
         {allergens.map((a) => <ListRow key={a} title={a} right={<Link label="Remove" onPress={() => k.updatePrefs({ allergens: allergens.filter((x) => x !== a) })} />} />)}
         {!allergens.length ? <Empty text="No labels saved." /> : null}
         <Field placeholder="Add a label, e.g. Egg" value={newAllergen} onChangeText={setNewAllergen} />
@@ -902,12 +902,12 @@ export function QuickRecordScreen() {
         {age < 90 ? (
           <Card style={{ borderColor: t.danger }}>
             <T bold>Babies under 3 months with a temperature of 38 °C or higher should be seen by a doctor straight away.</T>
-            <T sub size={13}>Call your doctor or go to a children's emergency department now. If your baby is hard to wake, struggling to breathe or has a seizure, call {k.settings.emergency}.</T>
+            <T sub size={13}>Call your doctor or go to a children’s emergency department now. If your baby is hard to wake, struggling to breathe or has a seizure, call {k.settings.emergency}.</T>
           </Card>
         ) : (
           <Card>
             <T bold>This is a fever.</T>
-            <T sub size={13}>Keep an eye on feeding, wet diapers and alertness. Contact your doctor if you're worried, the fever lasts more than a day or two, or your baby seems unwell. If your baby is hard to wake or struggling to breathe, call {k.settings.emergency}.</T>
+            <T sub size={13}>Keep an eye on feeding, wet diapers and alertness. Contact your doctor if you’re worried, the fever lasts more than a day or two, or your baby seems unwell. If your baby is hard to wake or struggling to breathe, call {k.settings.emergency}.</T>
           </Card>
         )}
         <Btn label="Find nearby care" onPress={() => { setAlert(null); nav.push('clinics'); }} />

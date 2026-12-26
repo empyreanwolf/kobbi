@@ -149,7 +149,7 @@ export function MonitorConnectScreen() {
         <Btn label="Watch from this phone" kind="ghost" onPress={() => nav.replace('sleep', { tab: 'monitor' })} />
       </Card>
       <ListRow title="Review camera permissions" sub="Only admins and members with camera access can watch" onPress={() => nav.push('family')} />
-      {!k.canLog ? <T sub>View-only members can't set up a camera.</T> : null}
+      {!k.canLog ? <T sub>View-only members can’t set up a camera.</T> : null}
     </Page>
   );
 }
@@ -198,7 +198,7 @@ export function MonitorCameraScreen() {
     return (
       <Page>
         <Header title="Camera" onBack={nav.pop} />
-        <T>Kobbi needs the camera to share a still image of the cot with your family. Images stay in your family's private storage.</T>
+        <T>Kobbi needs the camera to share a still image of the cot with your family. Images stay in your family’s private storage.</T>
         <Btn label="Allow camera" onPress={ask} />
       </Page>
     );

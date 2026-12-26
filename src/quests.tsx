@@ -194,7 +194,7 @@ export function ShopScreen() {
         <T sub size={12} center>Not available yet.</T>
       </Sheet>
       <Sheet visible={video} title="Optional video" onClose={() => setVideo(false)}>
-        <T>Rewarded videos aren't switched on yet. When they are, a video only ever starts after you tap Play.</T>
+        <T>Rewarded videos aren’t switched on yet. When they are, a video only ever starts after you tap Play.</T>
         <Btn label="Back to Quests" onPress={() => { setVideo(false); nav.pop(); }} />
       </Sheet>
     </Page>

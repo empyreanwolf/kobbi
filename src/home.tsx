@@ -242,7 +242,7 @@ export function HomeScreen() {
       {lowRun ? (
         <Card>
           <T bold>A few heavy days 💛</T>
-          <T sub size={13}>You've felt rainy or stormy for a few days. That's common with a new baby, and you don't have to carry it alone. Only you can see this.</T>
+          <T sub size={13}>You’ve felt rainy or stormy for a few days. That’s common with a new baby, and you don’t have to carry it alone. Only you can see this.</T>
           <Row>
             <Btn small kind="soft" label="Find support" style={{ flex: 1 }} onPress={() => nav.push('support')} />
             <Btn small kind="ghost" label="My Rest" style={{ flex: 1 }} onPress={() => nav.push('myRest')} />
@@ -528,7 +528,7 @@ function FeedReminderSheet({ visible, onClose, at }: { visible: boolean; onClose
         <Btn label={rule.off ? 'Turn on' : 'Turn off'} kind="ghost" style={{ flex: 1 }} onPress={() => save({ off: !rule.off })} />
       </Row>
       <Btn testID="save-feed-rem" label="Save reminder" onPress={() => save({ snoozeUntil: null })} />
-      <T sub size={12} center>Changes this family's feed reminder. The diaper check keeps its own schedule.</T>
+      <T sub size={12} center>Changes this family’s feed reminder. The diaper check keeps its own schedule.</T>
       <DateTimeSheet visible={time} value={when} allowFuture onClose={() => setTime(false)} onPick={(d) => { setWhen(d); setChanged(true); }} title="Next milk feed" />
     </Sheet>
   );
@@ -635,7 +635,7 @@ export function NotificationsScreen() {
       <T bold>Preferences</T>
       <ListRow title="Notification settings" sub="Reminders, recipients and quiet hours" onPress={() => nav.push('features')} />
       <Btn label="Mark all as read" kind="ghost" onPress={() => k.setSettings({ readAt: Date.now() })} />
-      <T sub size={12} center>Reading an alert doesn't save a record or switch off future reminders.</T>
+      <T sub size={12} center>Reading an alert doesn’t save a record or switch off future reminders.</T>
     </Page>
   );
 }

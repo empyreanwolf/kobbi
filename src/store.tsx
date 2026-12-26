@@ -129,7 +129,7 @@ interface Api extends State {
 const Ctx = createContext<Api | null>(null);
 export const useKobbi = () => useContext(Ctx)!;
 
-const sortEv = (a: Ev[]) => [...a].sort((x, y) => y.started_at.localeCompare(x.started_at));
+const sortEv = (a: Ev[]) => [...a].sort((x, y) => Date.parse(y.started_at) - Date.parse(x.started_at));
 export const defaultSettings: Settings = {
   theme: 'oat', night: 'auto', nightFrom: 21, nightTo: 6, contrast: false, reduceMotion: false, largeText: false,
   shortcuts: ['feed', 'diaper', 'pump'], wakeToFeed: true, remindersOn: true, stashOn: false, monitorOn: true, questsOn: true,
@@ -140,7 +140,7 @@ export const defaultSettings: Settings = {
 async function fetchAllEvents(familyId: string) {
   const all: Ev[] = [];
   for (let from = 0; ; from += 1000) {
-    const r = await sb!.from('events').select('*').eq('family_id', familyId).order('started_at', { ascending: false }).range(from, from + 999);
+    const r = await sb!.from('events').select('*').eq('family_id', familyId).order('started_at', { ascending: false }).order('id').range(from, from + 999);
     if (r.error) throw r.error;
     all.push(...((r.data ?? []) as Ev[]));
     if (!r.data || r.data.length < 1000 || from > 50_000) break;
@@ -202,6 +202,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
           if (isNetErr(e)) break;
           fail(e);
         }
+        if (!outbox.current.length) break;
         outbox.current.shift();
         saveOutbox();
       }
@@ -250,6 +251,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         if (r.data) settingsRow.current = r.data.id;
       }
     }, 1500);
+    return () => clearTimeout(settingsTimer.current);
   }, [s.settings, s.ready]);
 
   // ---------- cloud loading ----------
@@ -265,6 +267,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
     const members = (m.data ?? []) as Member[];
     let events = evs;
     for (const o of outbox.current) {
+      if (o.op === 'insert' && o.row.family_id !== familyId) continue;
       if (o.op === 'insert') events = [o.row, ...events.filter((e) => e.id !== o.row.id)];
       else if (o.op === 'update') events = events.map((e) => (e.id === o.id ? { ...e, ...o.patch } : e));
       else events = events.filter((e) => e.id !== o.id);
@@ -288,6 +291,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       })().catch(() => ({ dev: false, mod: false })),
     ]);
     if (mine.error) throw mine.error;
+    if (st.error) throw st.error;
     if (st.data?.[0]) {
       settingsRow.current = st.data[0].id;
       patch((cur) => ({ settings: { ...defaultSettings, ...st.data![0].data, readAt: cur.settings.readAt } }));
@@ -436,7 +440,7 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       try {
         await write({ op: 'insert', row });
         if (row.type === 'feed' || row.type === 'diaper') {
-          const asleep = ref.current.events.find((x) => x.type === 'sleep' && !x.ended_at && x.started_at < row.started_at);
+          const asleep = ref.current.events.find((x) => x.type === 'sleep' && !x.ended_at && Date.parse(x.started_at) < Date.parse(row.started_at));
           if (asleep) {
             await updateEvent(asleep.id, { ended_at: row.started_at });
             const msg = `sleep ended at ${new Date(row.started_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase()}`;
@@ -595,6 +599,12 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         });
       },
       async signOut() {
+        await flush();
+        if (outbox.current.length) {
+          fail('Some records are still waiting to sync. Reconnect and try logging out again.');
+          return;
+        }
+        clearTimeout(settingsTimer.current);
         await AsyncStorage.multiRemove([LOCAL_KEY, OUTBOX_KEY, JOIN_KEY]);
         outbox.current = [];
         settingsRow.current = null;
@@ -605,9 +615,12 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
         return !!(await run(async () => {
           const r = await sb!.rpc('delete_my_account');
           if (r.error) throw r.error;
+          clearTimeout(settingsTimer.current);
+          settingsRow.current = null;
+          outbox.current = [];
           await AsyncStorage.multiRemove([LOCAL_KEY, OUTBOX_KEY, JOIN_KEY, SETTINGS_KEY]);
           await sb!.auth.signOut({ scope: 'local' }).catch(() => {});
-          patch({ ...empty, members: [], events: [], handovers: [], user: null });
+          patch({ ...empty, members: [], events: [], handovers: [], user: null, pending: 0, isMod: false, devServer: false, settings: defaultSettings });
           return true;
         }));
       },
@@ -721,12 +734,13 @@ export function KobbiProvider({ children }: { children: React.ReactNode }) {
       },
 
       async deleteEvent(id) {
-        const before = ref.current.events;
+        const before = ref.current.events.find(e => e.id === id);
         patch((cur) => ({ events: cur.events.filter((x) => x.id !== id) }));
         try {
           await write({ op: 'delete', id });
         } catch (e) {
-          patch({ events: before });
+          if (before) patch(cur => cur.family?.id === before.family_id && !cur.events.some(e => e.id === id)
+            ? { events: sortEv([...cur.events, before]) } : {});
           fail(e);
         }
       },
