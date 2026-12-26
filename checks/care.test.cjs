@@ -116,3 +116,14 @@ test('personal records ignore late fetches after account switch and roll back re
  assert.equal(usePersonal('mood').rows.length,1);
  assert.equal(errors.length,2);
 });
+
+test('day totals reflect changes to overnight sleep and keep record lists independent',()=>{
+ const start=new Date(2025,10,1,23),next=new Date(2025,10,2);
+ const history=[sleep(+start,+next+hr)];
+ assert.equal(records.dayTotals(history,next).sleepMs,hr);
+ records.dayTotals(history,start).records.pop();
+ assert.equal(records.dayTotals(history,start).records.length,1);
+ const edited=[sleep(+start,+next)];
+ assert.equal(records.dayTotals(edited,next).sleepMs,0);
+ assert.equal(records.dayTotals(history,next).records.length,0);
+});

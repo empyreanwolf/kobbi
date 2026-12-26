@@ -77,17 +77,7 @@ jobs:
           mkdir -p "$RUNNER_TEMP/apk"
           code=$(git rev-list --count HEAD)
           jq --argjson code "$code" '.expo.android.versionCode = ([.expo.android.versionCode, $code] | max)' app.json > app.tmp && mv app.tmp app.json
-          python3 -m pip install pexpect
-          env -u CI python3 - <<'PY'
-          import os, pexpect, sys
-          child = pexpect.spawn('eas', ['build','--platform','android','--profile','preview','--local','--output',os.environ['RUNNER_TEMP']+'/apk/Kobbi.apk'], encoding='utf8', codec_errors='replace', timeout=2700)
-          child.logfile_read = sys.stdout
-          if child.expect(['Generate a new Android Keystore',pexpect.EOF]) == 0:
-              child.sendline('y')
-              child.expect(pexpect.EOF)
-          child.close()
-          sys.exit(child.exitstatus if child.exitstatus is not None else 1)
-          PY
+          eas build --platform android --profile preview --local --non-interactive --output "$RUNNER_TEMP/apk/Kobbi.apk"
       - name: Verify Android signature and application ID
         run: |
           tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
