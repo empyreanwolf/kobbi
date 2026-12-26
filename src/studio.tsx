@@ -38,7 +38,7 @@ export function StudioScreen() {
           <Tile icon="🎂" label="First-year poster" sub={`${filled} of 12 months ready`} onPress={() => nav.push('studioEdit', { mode: 'poster' })} />
         </Row>
       ) : null}
-      {k.canLog && <Btn testID="studio-keepsakes" label="Milestone studio · 64 layouts" kind="soft" onPress={() => nav.push('studioEdit', { mode: 'keepsakes' })} />}
+      {k.canLog && <Btn testID="studio-keepsakes" label="Milestone studio · 264 designs" kind="soft" onPress={() => nav.push('studioEdit', { mode: 'keepsakes' })} />}
       {k.canLog && <Btn testID="studio-poses" label="Face portraits · 150 poses" kind="soft" onPress={() => nav.push('studioEdit', { mode: 'pose' })} />}
       <T bold>Saved creations</T>
       {list.length ? (
