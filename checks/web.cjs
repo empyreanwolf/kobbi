@@ -63,6 +63,8 @@ async function familyChecks(browser) {
     assert.equal(logs.filter(e=>e.type==='diaper'&&e.subtype==='dry').length,1);
     for(const tab of ['log','quests','journey','village','me','home']){
       await tap('tab-'+tab);
+      const labels={log:'History',quests:'Our little wins',journey:'Growth',village:'Parent Village',me:'Family & caregivers'};
+      if(tab!=='home')await page.getByText(labels[tab],{exact:true}).first().waitFor();
       await page.locator('[data-testid="tab-'+tab+'"][aria-selected="true"]').waitFor();
     }
     await id('cot').waitFor();

@@ -146,7 +146,7 @@ function Shell() {
             {TABS.map(([key, icon, label]) => {
               const on = nav.tab === key && !top;
               return (
-                <Pressable key={key} testID={`tab-${key}`} accessibilityRole="tab" accessibilityState={{ selected: nav.tab === key }} accessibilityLabel={label} onPress={() => nav.setTab(key)} style={{ flex: 1, alignItems: 'center', paddingVertical: 8 }}>
+                <Pressable key={key} testID={`tab-${key}`} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on} accessibilityLabel={label} onPress={() => nav.setTab(key)} style={{ flex: 1, alignItems: 'center', paddingVertical: 8 }}>
                   <Text style={{ fontSize: 19, opacity: nav.tab === key ? 1 : 0.5 }}>{icon}</Text>
                   <Text numberOfLines={1} style={{ fontSize: 10, color: nav.tab === key ? t.text : t.sub, fontWeight: on ? '800' : nav.tab === key ? '700' : '400' }}>{label}</Text>
                 </Pressable>

@@ -208,8 +208,8 @@ export function NursingScreen() {
     setS(n);
     AsyncStorage.setItem(NURSE_KEY, JSON.stringify(n));
   };
-  const live = (side: 'L' | 'R') => (side === 'L' ? s.left : s.right) + (s.active === side ? Math.max(0, tick - s.since) / 1000 : 0);
-  const bank = (n: NurseState): NurseState => (n.active ? { ...n, [n.active === 'L' ? 'left' : 'right']: live(n.active), active: null } : n);
+  const live = (side: 'L' | 'R', at = tick) => (side === 'L' ? s.left : s.right) + (s.active === side ? Math.max(0, at - s.since) / 1000 : 0);
+  const bank = (n: NurseState): NurseState => (n.active ? { ...n, [n.active === 'L' ? 'left' : 'right']: live(n.active, Date.now()), active: null } : n);
   const start = async (side: 'L' | 'R') => {
     const b = bank(s);
     let nudge = s.nudge;
@@ -349,13 +349,14 @@ export function PumpScreen() {
   };
   const L = s.left + (s.lOn ? Math.max(0, tick - s.lOn) / 1000 : 0);
   const R = s.right + (s.rOn ? Math.max(0, tick - s.rOn) / 1000 : 0);
-  const now = Date.now;
+  const now = () => Date.now();
+  const elapsed = (start: number | null) => start ? Math.max(0, now() - start) / 1000 : 0;
   const startedAt = (n: PumpState) => n.startedAt ?? new Date().toISOString();
   const toggle = (side: 'L' | 'R') => {
-    if (side === 'L') put(s.lOn ? { ...s, left: L, lOn: null } : { ...s, lOn: now(), startedAt: startedAt(s) });
-    else put(s.rOn ? { ...s, right: R, rOn: null } : { ...s, rOn: now(), startedAt: startedAt(s) });
+    if (side === 'L') put(s.lOn ? { ...s, left: s.left + elapsed(s.lOn), lOn: null } : { ...s, lOn: now(), startedAt: startedAt(s) });
+    else put(s.rOn ? { ...s, right: s.right + elapsed(s.rOn), rOn: null } : { ...s, rOn: now(), startedAt: startedAt(s) });
   };
-  const pauseAll = () => put({ ...s, left: L, right: R, lOn: null, rOn: null });
+  const pauseAll = () => put({ ...s, left: s.left + elapsed(s.lOn), right: s.right + elapsed(s.rOn), lOn: null, rOn: null });
   const total = mode === 'lr' ? lm + rm : tm;
   const Picker = input === 'scroll' ? BottlePicker : MlInput;
 
