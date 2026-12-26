@@ -538,7 +538,7 @@ export function PhotoBackupScreen() {
     }
   };
   const loadStatus = React.useEffectEvent(load);
-  useEffect(() => { void loadStatus(); }, []);
+  useEffect(() => { void Promise.resolve().then(() => loadStatus()); }, []);
   const kinds = s.backupKinds ?? [];
   const toggleKind = (kind: BackupKind, on: boolean) => k.setSettings({ backupKinds: on ? [...kinds.filter((x) => x !== kind), kind] : kinds.filter((x) => x !== kind) });
   const connect = async () => {

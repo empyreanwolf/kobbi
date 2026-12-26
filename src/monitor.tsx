@@ -29,7 +29,7 @@ export function useMonitors() {
   const familyId = k.family?.id;
   const refresh = React.useEffectEvent(load);
   useEffect(() => {
-    refresh();
+    void Promise.resolve().then(() => refresh());
     if (!sb || !familyId) return;
     const ch = sb.channel('mon-' + familyId + '-' + Math.random().toString(36).slice(2))
       .on('postgres_changes', { event: '*', schema: 'public', table: 'monitors', filter: `family_id=eq.${familyId}` }, () => refresh())

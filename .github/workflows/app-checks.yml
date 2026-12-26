@@ -29,3 +29,9 @@ jobs:
           python3 -m http.server 8090 --bind 127.0.0.1 --directory dist &
           trap 'kill $!' EXIT
           NODE_PATH="$RUNNER_TEMP/browser/node_modules" node checks/web.cjs
+          # Build a separate test-only bundle with local persistence and fixture records.
+          sed -i 's/export const cloud = !!(SB_URL && SB_KEY);/export const cloud = false;/' src/store.tsx
+          node_modules/.bin/expo export --platform web --output-dir offline
+          git restore src/store.tsx
+          python3 -m http.server 8091 --bind 127.0.0.1 --directory offline &
+          NODE_PATH="$RUNNER_TEMP/browser/node_modules" node checks/web.cjs --family

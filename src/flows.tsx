@@ -176,10 +176,20 @@ export async function nursingInProgress() {
   return !!s && (s.left > 0 || s.right > 0 || !!s.active);
 }
 
+function NursingSide({ side, v, on, onPress, suggested }: { side: 'L' | 'R'; v: number; on: boolean; onPress: () => void; suggested: boolean }) {
+  const t = useTheme();
+  return (
+    <Pressable testID={`side-${side}`} accessibilityRole="button" accessibilityLabel={`${side === 'L' ? 'Left' : 'Right'} ${on ? 'running' : ''}`} onPress={onPress} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 20, borderRadius: 26, borderWidth: 2, borderColor: on ? t.ink : t.border, backgroundColor: on ? t.soft : t.card }}>
+      <T bold>{side === 'L' ? 'Left' : 'Right'}</T>
+      <T bold size={36}>{fmtSec(v)}</T>
+      <T sub size={12}>{on ? 'Running · tap to pause' : suggested ? 'Suggested start' : 'Tap to start'}</T>
+    </Pressable>
+  );
+}
+
 export function NursingScreen() {
   const k = useKobbi();
   const nav = useNav();
-  const t = useTheme();
   const tick = useTick(1000);
   const [s, setS] = useState<NurseState>(blankNurse);
   const [loaded, setLoaded] = useState(false);
@@ -252,16 +262,7 @@ export function NursingScreen() {
       </Page>
     );
 
-  const Side = ({ side }: { side: 'L' | 'R' }) => {
-    const on = s.active === side;
-    return (
-      <Pressable testID={`side-${side}`} accessibilityRole="button" accessibilityLabel={`${side === 'L' ? 'Left' : 'Right'} ${on ? 'running' : ''}`} onPress={() => (on ? pause() : start(side))} style={{ flex: 1, alignItems: 'center', gap: 6, paddingVertical: 20, borderRadius: 26, borderWidth: 2, borderColor: on ? t.ink : t.border, backgroundColor: on ? t.soft : t.card }}>
-        <T bold>{side === 'L' ? 'Left' : 'Right'}</T>
-        <T bold size={36}>{fmtSec(side === 'L' ? L : R)}</T>
-        <T sub size={12}>{on ? 'Running · tap to pause' : suggested === side && !s.startedAt ? 'Suggested start' : 'Tap to start'}</T>
-      </Pressable>
-    );
-  };
+
   return (
     <Page>
       <Header title="Nursing" onBack={() => nav.pop()} />
@@ -270,8 +271,8 @@ export function NursingScreen() {
         {suggested ? <T sub>Suggested next side · {suggested === 'L' ? 'Left' : 'Right'}</T> : null}
       </Card>
       <Row>
-        {Side({ side: 'L' })}
-        {Side({ side: 'R' })}
+        <NursingSide side="L" v={L} on={s.active === 'L'} suggested={suggested === 'L' && !s.startedAt} onPress={() => s.active === 'L' ? pause() : start('L')} />
+        <NursingSide side="R" v={R} on={s.active === 'R'} suggested={suggested === 'R' && !s.startedAt} onPress={() => s.active === 'R' ? pause() : start('R')} />
       </Row>
       <Row>
         <Btn label="Start / resume" style={{ flex: 1 }} disabled={!!s.active} onPress={() => start(s.lastSide ?? suggested ?? 'L')} />
@@ -301,10 +302,21 @@ const PUMP_KEY = 'kobbi:pump:v1';
 interface PumpState { left: number; right: number; lOn: number | null; rOn: number | null; startedAt: string | null }
 const blankPump: PumpState = { left: 0, right: 0, lOn: null, rOn: null, startedAt: null };
 
+function PumpSide({ side, v, on, onPress }: { side: 'L' | 'R'; v: number; on: boolean; onPress: () => void }) {
+  const t = useTheme();
+  return (
+    <View style={{ flex: 1, alignItems: 'center', gap: 8, paddingVertical: 18, borderRadius: 26, borderWidth: 2, borderColor: on ? t.ink : t.border, backgroundColor: on ? t.soft : t.card }}>
+      <T bold>{side === 'L' ? 'LEFT' : 'RIGHT'}</T>
+      <T bold size={34}>{fmtSec(v)}</T>
+      <T sub size={12}>{on ? 'Running' : v ? 'Paused' : 'Ready'}</T>
+      <Btn testID={`pump-${side}`} small label={on ? 'Pause' : v ? 'Resume' : 'Start'} kind={on ? 'ghost' : 'primary'} onPress={onPress} />
+    </View>
+  );
+}
+
 export function PumpScreen() {
   const k = useKobbi();
   const nav = useNav();
-  const t = useTheme();
   const tick = useTick(1000);
   const [s, setS] = useState<PumpState>(blankPump);
   const [loaded, setLoaded] = useState(false);
@@ -425,18 +437,7 @@ export function PumpScreen() {
       </Page>
     );
 
-  const Side = ({ side }: { side: 'L' | 'R' }) => {
-    const on = side === 'L' ? !!s.lOn : !!s.rOn;
-    const v = side === 'L' ? L : R;
-    return (
-      <View style={{ flex: 1, alignItems: 'center', gap: 8, paddingVertical: 18, borderRadius: 26, borderWidth: 2, borderColor: on ? t.ink : t.border, backgroundColor: on ? t.soft : t.card }}>
-        <T bold>{side === 'L' ? 'LEFT' : 'RIGHT'}</T>
-        <T bold size={34}>{fmtSec(v)}</T>
-        <T sub size={12}>{on ? 'Running' : v ? 'Paused' : 'Ready'}</T>
-        <Btn testID={`pump-${side}`} small label={on ? 'Pause' : v ? 'Resume' : 'Start'} kind={on ? 'ghost' : 'primary'} onPress={() => toggle(side)} />
-      </View>
-    );
-  };
+
   const anyOn = !!s.lOn || !!s.rOn;
   return (
     <Page>
@@ -444,8 +445,8 @@ export function PumpScreen() {
       <T bold>Pumping duration</T>
       <T sub>Use one side or both sides.</T>
       <Row>
-        {Side({ side: 'L' })}
-        {Side({ side: 'R' })}
+        <PumpSide side="L" v={L} on={!!s.lOn} onPress={() => toggle('L')} />
+        <PumpSide side="R" v={R} on={!!s.rOn} onPress={() => toggle('R')} />
       </Row>
       {anyOn ? <Btn label="Pause both" kind="ghost" onPress={pauseAll} /> : <Btn testID="pump-both" label="Start both" onPress={() => put({ ...s, lOn: now(), rOn: now(), startedAt: startedAt(s) })} />}
       {!L && !R ? <Btn label="Log without timer" kind="soft" onPress={() => setStep('amount')} /> : (

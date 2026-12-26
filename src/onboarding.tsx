@@ -419,7 +419,7 @@ function JoinFamily({ name, label, initial, onBack }: { name: string; label: str
     setBusy(false);
   };
   const checkInvite = React.useEffectEvent(check);
-  useEffect(() => { if (initial) void checkInvite(initial); }, [initial]);
+  useEffect(() => { if (initial) void Promise.resolve().then(() => checkInvite(initial)); }, [initial]);
   return (
     <Page>
       <T bold size={26}>Join a family</T>

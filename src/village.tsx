@@ -39,7 +39,7 @@ function useProfile() {
   }, [k.user, key]);
   const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    refreshView();
+    void Promise.resolve().then(() => refreshView());
   }, [key, k.devServer]);
   return { alias, reload: load };
 }
@@ -57,7 +57,7 @@ function useGroups() {
   const top = useIsTop();
   const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    if (top) refreshView();
+    if (top) void Promise.resolve().then(() => refreshView());
   }, [k.user?.id, k.devSandbox, top]);
   return { groups, mine, reload: load };
 }
@@ -384,7 +384,7 @@ export function PostScreen() {
   };
   const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    if (top) void refreshView();
+    if (top) void Promise.resolve().then(() => refreshView());
   }, [top, id]);
   useEffect(() => {
     const ch = vdb().channel('post-' + id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'replies', filter: `post_id=eq.${id}` }, () => refreshView()).subscribe();
@@ -603,7 +603,7 @@ function LiveRoom({ g, owl }: { g: Group; owl?: boolean }) {
   const refreshView = React.useEffectEvent(load);
   useEffect(() => {
     if (!alias || !me) return;
-    refreshView();
+    void Promise.resolve().then(() => refreshView());
     const keep = (m: RoomMsg) => !m.hidden || m.author === me || isMod;
     const name = 'room-' + g.id;
     // one live connection per room on this phone (everyone in the room shares it for "who's here")
@@ -755,7 +755,7 @@ export function GroupScreen() {
   const top = useIsTop();
   const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    if (top) refreshView();
+    if (top) void Promise.resolve().then(() => refreshView());
   }, [id, slug, top]);
   useEffect(() => {
     if (!g?.id || g.slug === 'night-owl') return;
@@ -818,7 +818,7 @@ export function ChatScreen() {
   };
   const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    refreshView();
+    void Promise.resolve().then(() => refreshView());
     const ch = vdb().channel('chat-' + id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages', filter: `chat_id=eq.${id}` }, (p) => setMsgs((x) => (x.some((y) => y.id === (p.new as Msg).id) ? x : [...x, p.new as Msg]))).subscribe();
     return () => {
       vdb().removeChannel(ch);
@@ -1050,7 +1050,7 @@ export function ModScreen() {
   };
   const refreshView = React.useEffectEvent(load);
   useEffect(() => {
-    if (k.isMod) void refreshView();
+    if (k.isMod) void Promise.resolve().then(() => refreshView());
   }, [k.isMod]);
   if (!k.isMod) return <Page><Header title="Moderation" onBack={nav.pop} /><Empty text="Moderators only." /></Page>;
   const act = async (r: any, hide: boolean) => {
