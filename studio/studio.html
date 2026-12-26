@@ -73,7 +73,7 @@ function paintStamp(c,id,bitmap){
  }
  c.restore()
 }
-function stickerKit(canvas,base,data,layer,before,update,offline=false){
+function stickerKit(canvas,base,data,layer,before,update,locked=()=>false){
  const bitmaps=new Map(),pending=new Map(),key='kobbi.stickers.v1';
  let favourites=[],recent=[],section=10,offset=0,query='',active=null,drag=null;
  try{const prefs=JSON.parse(localStorage.getItem(key));favourites=prefs.favourites.filter(i=>stamps[i]);recent=prefs.recent.filter(i=>stamps[i])}catch{}
@@ -170,7 +170,7 @@ function stickerKit(canvas,base,data,layer,before,update,offline=false){
  menu.onchange=()=>choose(+menu.value);search.oninput=()=>{query=search.value.trim();offset=0;show()};
  $('#fav').onclick=()=>choose(-2);$('#used').onclick=()=>choose(-3);$('#all').onclick=()=>choose(-1);
  $('#prev').onclick=()=>{offset-=pageSize;show()};$('#next').onclick=()=>{offset+=pageSize;show()};
- function open(){wrap.hidden=false;show()}
+ function open(){if(locked())return;wrap.hidden=false;show()}
  $('#close').onclick=()=>wrap.hidden=true;wrap.onclick=e=>{if(e.target===wrap)wrap.hidden=true};
  root.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!wrap.hidden)wrap.hidden=true;else close()}});
  $('#more').onclick=open;$('#ok').onclick=close;
@@ -184,10 +184,11 @@ function stickerKit(canvas,base,data,layer,before,update,offline=false){
   return [(e.clientX-r.left-r.width/2)/(canvas.width*scale)+.5,(e.clientY-r.top-r.height/2)/(canvas.height*scale)+.5]
  }
  canvas.addEventListener('pointerdown',e=>{
+  if(locked()||drag){e.stopImmediatePropagation();return}
   const [x,y]=pos(e);
   const found=layer().slice().reverse().find(t=>Math.hypot(x-t.x,(y-t.y)*canvas.height/canvas.width)<t.s*.56);
   if(!found){close();return}
-  e.preventDefault();e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId);
+  e.preventDefault();e.stopImmediatePropagation();try{canvas.setPointerCapture(e.pointerId)}catch{}
   edit(found);drag={id:e.pointerId,x:x-found.x,y:y-found.y,moved:false}
  },true);
  canvas.addEventListener('pointermove',e=>{
@@ -356,7 +357,7 @@ const post=m=>{const s=JSON.stringify(m);if(window.ReactNativeWebView)window.Rea
 let I={name:'',month:1,months:[],mode:'scene'},S=null,img=null,mask=null,tab='',sel=-1,hist=[],brush=0,bsize=40,busy=false,cache=null,imgs=[],raws=[];
 let msgT;function say(t,keep){$('msg').innerHTML='';if(t){const s=document.createElement('span');s.textContent=t;$('msg').append(s)}clearTimeout(msgT);if(t&&!keep)msgT=setTimeout(()=>say(''),3200)}
 const poster=()=>S.kind==='poster';const clone=o=>JSON.parse(JSON.stringify(o));
-function snap(){hist.push({s:clone(S),img,mask,imgs:[...imgs],raws:[...raws]});if(hist.length>14)hist.shift();post({t:'dirty',v:true})}
+function snap(){const undo=$('bar').children[0];if(undo&&!busy)undo.disabled=false;hist.push({s:clone(S),img,mask,imgs:[...imgs],raws:[...raws]});if(hist.length>14)hist.shift();post({t:'dirty',v:true})}
 function undo(){decorations?.close();const h=hist.pop();if(!h)return;S=h.s;img=h.img;mask=h.mask;imgs=h.imgs;raws=h.raws;cache=null;sel=-1;ui()}
 /* ---------- drawing helpers ---------- */
 const W=1080,H=1350,TAU=Math.PI*2;
@@ -606,12 +607,19 @@ Month(p){const d=el('div',{className:'grid',style:'grid-template-columns:repeat(
 function picked(p){const it=S.items[sel];if(!it)return;p.append(slide('Size',.2,4,()=>it.s,v=>it.s=v),slide('Turn',-3.14,3.14,()=>it.r,v=>it.r=v),row(btn('Bring to front',()=>{snap();S.items.push(S.items.splice(sel,1)[0]);sel=S.items.length-1;ui()}),btn('Remove',()=>{snap();S.items.splice(sel,1);sel=-1;ui()})))}
 function ui(){if(!S)return;$('panel').classList.toggle('faces',poseMode());const names=poseMode()?['150 poses','Fit face','Stickers']:poster()?['Design','Month','Stickers']:['Photo','Scene','Dress up','Stickers','Text'];if(!names.includes(tab))tab=names[0];if(tab!=='Photo'||S.frame!=='cut')brush=0;
  $('tabs').replaceChildren(...names.map(n=>btn(n,()=>{if(n==='Stickers'){decorations.open();return}tab=n;ui();$('panel').scrollTop=0},tab===n)));const y=$('panel').scrollTop;$('panel').replaceChildren();if(poseMode())faceControls($('panel'));else TOOLS[tab]($('panel'));$('panel').scrollTop=y;
- const ready=poseMode()?!!img&&!!poseSheet(S.group):poster()?imgs.some(Boolean):!!img;$('bar').replaceChildren(btn('Undo',undo,undefined,{disabled:!hist.length||busy}),btn('Share',()=>send('share'),undefined,{disabled:!ready||busy}),btn(busy?'Please wait…':poster()?'Save poster':'Save',()=>poster()?send('save'):dest(),undefined,{className:'main',disabled:!ready||busy}));if(busy)document.querySelectorAll('#panel button').forEach(b=>b.disabled=true);draw()}
+ const ready=poseMode()?!!img&&!!poseSheet(S.group):poster()?imgs.some(Boolean):!!img;$('bar').replaceChildren(btn('Undo',undo,undefined,{disabled:!hist.length||busy}),btn('Share',()=>send('share'),undefined,{disabled:!ready||busy}),btn(busy?'Please wait…':poster()?'Save poster':'Save',()=>poster()?send('save'):dest(),undefined,{className:'main',disabled:!ready||busy}));if(busy)document.querySelectorAll('#panel button,#panel input,#tabs button').forEach(b=>b.disabled=true);draw()}
 /* ---------- save ---------- */
 function ask(...k){const a=$('ask');a.firstElementChild.replaceChildren(...k);a.style.display='flex';a.onclick=e=>{if(e.target===a)a.style.display='none'}}
 function dest(){const has=m=>I.months.some(x=>x.m===m);const t=el('strong',{textContent:'Where should this go?'}),d=el('div',{className:'grid',style:'grid-template-columns:repeat(4,1fr)'}),n=sub('');const b=btn('',()=>{$('ask').style.display='none';send('save',S.month)},undefined,{className:'main'});
  const show=()=>{d.replaceChildren(...Array.from({length:12},(_,i)=>btn(String(i+1)+(has(i+1)?' ✓':''),()=>{S.month=i+1;show()},S.month===i+1)));b.textContent=(has(S.month)?'Replace month ':'Save as month ')+S.month;n.textContent=has(S.month)?'Month '+S.month+' already has a portrait. Saving replaces it.':'Fills month '+S.month+' in the gallery and your posters.'};show();ask(t,d,n,b,btn('Keep it in Baby Studio only',()=>{$('ask').style.display='none';send('save',0)}),btn('Cancel',()=>{$('ask').style.display='none'}),sub('Saved privately for your family. Nothing is posted anywhere.'))}
-function send(t,month){if(!decorations.ready()){decorations.restore().then(()=>send(t,month)).catch(()=>say('Could not restore stickers. Reconnect and retry.'));return}sel=poster()?sel:-1;setBusy(true);say(t==='save'?'Saving…':'Preparing…',true);setTimeout(()=>{try{const a=mk(1,1);paint(a,poster()?(t==='share'?3000:2400):1620,false);const image=a.toDataURL('image/jpeg',.92);if(image.length<2000)throw 0;const st=clone(S);if(st.photo)delete st.photo._b;post({t,image,month:month||0,ratio:a.width/a.height,state:poster()?st:null,uploads:poster()&&t==='save'?raws.map((r,i)=>r?{i,data:r}:null).filter(Boolean):[]})}catch(e){setBusy(false);say("Couldn't make the picture. Close other apps and try again")}},60)}
+async function send(t,month){
+ if(busy)return;
+ decorations.close();setBusy(true);
+ if(!decorations.ready()){
+  try{await decorations.restore()}
+  catch{setBusy(false);say('Could not restore stickers. Reconnect and retry.');return}
+ }
+ sel=poster()?sel:-1;say(t==='save'?'Saving…':'Preparing…',true);setTimeout(()=>{try{const a=mk(1,1);paint(a,poster()?(t==='share'?3000:2400):1620,false);const image=a.toDataURL('image/jpeg',.92);if(image.length<2000)throw 0;const st=clone(S);if(st.photo)delete st.photo._b;post({t,image,month:month||0,ratio:a.width/a.height,state:poster()?st:null,uploads:poster()&&t==='save'?raws.map((r,i)=>r?{i,data:r}:null).filter(Boolean):[]})}catch(e){setBusy(false);say("Couldn't make the picture. Close other apps and try again")}},60)}
 /* ---------- messages from the app ---------- */
 const load=(src,max)=>new Promise((ok,no)=>{const i=new Image();if(/^https?:/.test(src))i.crossOrigin='anonymous';i.onload=()=>{const k=Math.min(1,max/Math.max(i.naturalWidth,i.naturalHeight)),a=mk(i.naturalWidth*k,i.naturalHeight*k);a.getContext('2d').drawImage(i,0,0,a.width,a.height);ok(a)};i.onerror=()=>no(new Error('image'));i.src=src});
 async function keepsakes(config,local){
@@ -1073,6 +1081,7 @@ function art(c,id,n,preview=false){
  }
  function baseRender(c,mode,n,solo,preview=false){
  if(mode>=4)return art(c,mode-4,n,preview);
+ hits=[];
  const cards=mode===3,album=mode===0,rug=mode===1,peek=mode===2;
  const W=solo?900:1200,H=solo?(cards?1125:900):peek?1500:cards?2000:1600;
  c.width=W;c.height=H;
@@ -1086,6 +1095,10 @@ function art(c,id,n,preview=false){
   const key=photos[i]?i:photos.findIndex(Boolean),im=photos[key]||assets.baby;
   const group=type==='dolls'&&cut.checked?cutFit:fit;
   const p=group[i]||group[key]||{x:0,y:0,z:1};
+  // Cards include a parent transform. Drag distances use the actual face window.
+  const m=a.getTransform(),whole=type==='dolls'&&cut.checked&&key>=0;
+  hits.push({idx:i,x:m.e+(x+w/2)*m.a,y:m.f+(y+h/2)*m.d,w:w*m.a,h:h*m.d,
+   dx:w*m.a*(whole?1:b/sw),dy:h*m.d*(whole?1:d/sh)});
   a.save();a.translate(x,y);a.scale(w/sw,h/sh);
   a.beginPath();a.rect(0,0,sw,sh);a.clip();
   if(type==='dolls'&&cut.checked&&key>=0){
@@ -1168,7 +1181,7 @@ function art(c,id,n,preview=false){
  const pages=new Map();
  const layer=()=>{const id=mode+':'+(single()||mode===2?n:'all');if(!pages.has(id))pages.set(id,[]);return pages.get(id)};
  const stickers=stickerKit(canvas,config.base,local?.packs,layer,()=>send({t:'dirty'}),()=>{
-  cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>render(canvas,mode,n,single(),true))
+  if(!ready)return;cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>render(canvas,mode,n,single(),true))
  });
  const stickerButton=document.createElement('button');
  stickerButton.textContent='Stickers';stickerButton.onclick=stickers.open;
@@ -1209,7 +1222,15 @@ function art(c,id,n,preview=false){
   slot.selectedIndex=n;zoom.value=current().z;
   [...slot.options].forEach((o,i)=>{o.hidden=o.disabled=i>=limit;o.textContent=(mode===3?words[i]:(mode>=4?'Photo ':'Month ')+(i+1))+(photos[i]?' ✓':'')});
   auto.hidden=true;
-  if(!ready)return;
+  cancelAnimationFrame(frame);
+  ready=missing().length===0;
+  retry.hidden=ready||loading;stickerButton.disabled=!ready;
+  if(!ready){
+   drag=null;hits=[];canvas.width=1;canvas.height=1;
+   $('out').disabled=$('shareIt').disabled=lookPanel.hidden=true;
+   hint.textContent=loading?'Loading artwork…':'Artwork unavailable. Retry or choose another design.';
+   return
+  }
   const chosen=photos[slotKey()];
   const found=full()?[]:faceFit.find(chosen),index=faceIndex(found,current());
   auto.hidden=full()||!found.length;
@@ -1221,7 +1242,7 @@ function art(c,id,n,preview=false){
   $('reset').textContent=auto.hidden?'Reset fit':'Manual';
   hint.textContent=(photos.some(Boolean)?'Empty slots reuse the first photo. ':'Sample • Add a close-up. ')+'Drag to centre. '+(single()||mode===2||total===1?'':'Tap a picture to select.');
   if(chosen&&!full())hint.textContent=faceFit.status(found,index)+(photos[n]?'':' · Reusing first photo');
-  $('out').disabled=$('shareIt').disabled=!local&&!photos.some(Boolean);
+  $('out').disabled=$('shareIt').disabled=saving||(!local&&!photos.some(Boolean));
   cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>render(canvas,mode,n,single(),true))
  }
  function change(){send({t:'dirty'});refresh()}
@@ -1235,21 +1256,18 @@ function art(c,id,n,preview=false){
   const r=canvas.getBoundingClientRect(),k=Math.min(r.width/canvas.width,r.height/canvas.height);
   const x=(e.clientX-r.left-r.width/2)/k+canvas.width/2,y=(e.clientY-r.top-r.height/2)/k+canvas.height/2;
   if(x<0||x>=canvas.width||y<0||y>=canvas.height)return;
-  let scale;
-  if(mode>=4){
-   const factor=canvas.width/600;const hit=hits.find(q=>Math.abs(x/factor-q.x)<=q.w/2&&Math.abs(y/factor-q.y)<=q.h/2);
-   if(!hit)return;
-   n=hit.idx;scale=factor*hit.w;refresh()
-  }else if(!single()&&mode!==2){
-   const j=mode===0?Math.floor((y-300)/392)*4+Math.floor((x-74)/263):Math.floor(y/(mode===3?500:400))*3+Math.floor(x/400);
-   if(j<0||j>11)return;n=j;refresh()
-  }
-  canvas.setPointerCapture(e.pointerId);drag={l:e.clientX,t:e.clientY,p:current(),scale:k*(scale||(mode===2?900:single()?500:180))}
+  if(drag)return;
+  const factor=mode>=4?canvas.width/600:1;
+  const hit=hits.slice().reverse().find(q=>Math.abs(x/factor-q.x)<=q.w/2&&Math.abs(y/factor-q.y)<=q.h/2);
+  if(!hit)return;
+  n=hit.idx;refresh();
+  try{canvas.setPointerCapture(e.pointerId)}catch{}
+  drag={id:e.pointerId,l:e.clientX,t:e.clientY,p:current(),dx:k*factor*(hit.dx||hit.w),dy:k*factor*(hit.dy||hit.h)}
  };
- canvas.onpointermove=e=>{if(!drag)return;
-  positions()[n]={...drag.p,x:drag.p.x+(e.clientX-drag.l)/drag.scale,y:drag.p.y+(e.clientY-drag.t)/drag.scale};change()
+ canvas.onpointermove=e=>{if(!drag||drag.id!==e.pointerId||!ready)return;
+  positions()[n]={...drag.p,x:drag.p.x+(e.clientX-drag.l)/drag.dx,y:drag.p.y+(e.clientY-drag.t)/drag.dy};change()
  };
- canvas.onpointerup=canvas.onpointercancel=()=>drag=null;
+ canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>{if(drag?.id===e.pointerId)drag=null};
  const read=url=>new Promise((ok,no)=>{const im=new Image();if(/^https?:/.test(url))im.crossOrigin='anonymous';im.onload=()=>ok(im);im.onerror=no;im.src=url});
  function choose(multi){
   start=multi?0:n;
@@ -1258,7 +1276,7 @@ function art(c,id,n,preview=false){
  }
  $('one').onclick=()=>choose(false);$('many').onclick=()=>choose(true);$('many').textContent='Batch';$('many').setAttribute('aria-label','Add up to 12 photos');
  async function receive(m){
-  if(m.t==='done'){refresh();return}
+  if(m.t==='done'){saving=false;refresh();return}
   if(m.t!=='photo')return;
   try{
    const i=start+(m.i||0);if(i>=12)return;
@@ -1273,22 +1291,44 @@ function art(c,id,n,preview=false){
  file.onchange=async()=>{const list=[...file.files].slice(0,12);file.value='';for(let i=0;i<list.length;i++){const data=URL.createObjectURL(list[i]);await receive({t:'photo',data,i});URL.revokeObjectURL(data)}};
  if(!local)window.kobbi=receive;
  function save(t){
-  render(canvas,mode,n,single());const image=canvas.toDataURL('image/jpeg',.95);
+  if(!ready||saving)return;
+  try{
+  cancelAnimationFrame(frame);render(canvas,mode,n,single());const image=canvas.toDataURL('image/jpeg',.95);
+  if(!image.startsWith('data:image/jpeg;base64,'))throw Error('Export failed');
   if(local){const a=document.createElement('a');a.href=image;a.download='Kobbi-'+names[mode]+(single()||mode===2?'-'+(n+1):'')+'.jpg';a.click()}
-  else{$('out').disabled=$('shareIt').disabled=true;send({t,image,ratio:canvas.width/canvas.height,month:0})}
+  else{saving=$('out').disabled=$('shareIt').disabled=true;send({t,image,ratio:canvas.width/canvas.height,month:0})}
+  }catch{saving=false;refresh();hint.textContent='Could not export this picture. Close other apps and retry.'}
  }
  $('out').onclick=()=>save('save');$('shareIt').onclick=()=>save('share');
  if(local){$('shareIt').hidden=true;$('out').textContent='Download JPG'}
- refresh();
- try{await Promise.all(['baby','rug','dolls','peek','portraits','frames','heritage','festivals','story'].map(async key=>assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')));ready=true;refresh()}
- catch{hint.textContent='Artwork unavailable. Reopen Baby Studio to retry.'}
+ let loading=false,saving=false;
+ const retry=document.createElement('button');retry.textContent='Retry artwork';
+ $('many').parentNode.insertBefore(retry,$('many'));
+ function missing(){
+  const needed=photos.some(Boolean)?[]:[mode<4?'baby':'portraits'];
+  if(mode<4&&!(full()&&photos.some(Boolean)))needed.push(['dolls','rug','peek','dolls'][mode]);
+  if(mode>=64)needed.push('story');
+  else if(mode>=44&&mode<52)needed.push(mode<48?'heritage':'festivals');
+  else if(mode>=24&&mode<28)needed.push('frames');
+  return needed.filter(k=>!assets[k])
+ }
+ async function fetchArt(keys){
+  loading=true;refresh();
+  await Promise.all(keys.map(async key=>{
+   try{assets[key]=await read(local?local[key]:config.base+'studio/keepsakes/'+key+'.webp')}catch{return}
+   if(!ready&&!missing().length)refresh()
+  }));
+  loading=false;if(!ready)refresh()
+ }
+ retry.onclick=()=>fetchArt(missing());
+ await fetchArt(['baby','rug','dolls','peek','portraits','frames','heritage','festivals','story']);
 }
 
 
 window.kobbi=async m=>{try{
  if(m.t==='init'&&m.mode==='keepsakes')return keepsakes(m,null);
  if(m.t==='init'){I=m;
-  decorations=stickerKit(cv,m.base,null,()=>S.decals??=[],snap,draw);for(const k in m.theme||{})document.documentElement.style.setProperty('--'+k,m.theme[k]);document.documentElement.style.setProperty('--pad',(m.pad||0)+'px');hist=[];sel=-1;img=mask=cache=null;
+  decorations=stickerKit(cv,m.base,null,()=>S.decals??=[],snap,draw,()=>busy);for(const k in m.theme||{})document.documentElement.style.setProperty('--'+k,m.theme[k]);document.documentElement.style.setProperty('--pad',(m.pad||0)+'px');hist=[];sel=-1;img=mask=cache=null;
   if(m.mode==='pose'){
    S={v:1,kind:'pose',group:6,index:0,items:[],month:m.month,photo:{x:0,y:0,s:1.7,r:0}};
    tab='150 poses';ui()
