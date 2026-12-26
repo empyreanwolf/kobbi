@@ -15,7 +15,9 @@ jobs:
         with:
           node-version: 24
       - run: npm ci --ignore-scripts
-      - run: node --test studio/*.test.cjs
-      - run: node_modules/.bin/tsc --noEmit --pretty false
+      - run: node checks/inventory.cjs
+      - run: node --test studio/*.test.cjs checks/*.test.cjs
+      - if: always()
+        run: node_modules/.bin/tsc --noEmit --pretty false
       - if: always()
         run: node_modules/.bin/expo lint

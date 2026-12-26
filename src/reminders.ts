@@ -1,11 +1,11 @@
 import { Ev, Family } from './types';
-const Hh = 3600_000;
+import { calendarDays } from './calendar';
 
 const H = 3600_000;
 const M = 60_000;
 
 export const ageDays = (birth: string, now = Date.now()) =>
-  Math.max(0, Math.floor((now - new Date(birth + 'T00:00:00').getTime()) / 86_400_000));
+  calendarDays(new Date(birth + 'T00:00:00'), new Date(now));
 
 /** Base feed interval by age (hours). */
 function feedIntervalH(days: number) {
@@ -122,6 +122,6 @@ export function nextDiaperAt(f: Family, evs: Ev[]): { at: number | null; off: bo
   if (rule.snoozeUntil && new Date(rule.snoozeUntil).getTime() > Date.now()) return { at: new Date(rule.snoozeUntil).getTime(), off: false };
   const last = evs.find((e) => e.type === 'diaper');
   if (!last) return { at: null, off: false };
-  return { at: new Date(last.started_at).getTime() + (rule.everyH ?? 3) * Hh, off: false };
+  return { at: new Date(last.started_at).getTime() + (rule.everyH ?? 3) * H, off: false };
 }
 

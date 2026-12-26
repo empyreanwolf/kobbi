@@ -1,6 +1,7 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { AppState } from 'react-native';
 import { Ev } from './types';
+import { diaperHas } from './calendar';
 import { ageDays } from './reminders';
 
 /* ---------- Parent sleep inference (no wearable) ----------
@@ -110,7 +111,7 @@ export function contextualTips(evs: Ev[], birth: string, now = new Date()): Tip[
   const pumps = evs.some((e) => e.type === 'pump' && now.getTime() - new Date(e.started_at).getTime() < 3 * 86400000);
   if (pumps && lastMilk && now.getTime() - new Date(lastMilk.started_at).getTime() > 4 * 3600_000)
     out.push({ key: 'engorge', icon: '🤍', title: 'Feeling full or sore?', body: 'If it has been a while since you last pumped or nursed, emptying regularly can ease fullness. Warmth before and a cool compress after may help. See a lactation consultant or doctor for a painful lump, redness or fever.' });
-  const dirty24 = evs.filter((e) => e.type === 'diaper' && e.subtype !== 'wet' && now.getTime() - new Date(e.started_at).getTime() < 24 * 3600_000).length;
+  const dirty24 = evs.filter((e) => diaperHas(e, 'dirty') && now.getTime() - new Date(e.started_at).getTime() < 24 * 3600_000).length;
   const anyDiapers = evs.some((e) => e.type === 'diaper' && now.getTime() - new Date(e.started_at).getTime() < 48 * 3600_000);
   if (days < 42 && anyDiapers && dirty24 === 0)
     out.push({ key: 'tummy', icon: '🧷', title: 'No dirty diaper logged today', body: "Poop patterns vary a lot between babies. Gentle tummy massage and bicycle legs can help with gas. If you're unsure — or baby seems unwell, is feeding poorly or has fewer wet diapers — check with your doctor." });

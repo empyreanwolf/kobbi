@@ -115,7 +115,7 @@ function VillageGate({ children, browse }: { children: React.ReactNode; browse?:
     return (
       <Card>
         <T bold>Choose a community alias</T>
-        <T sub>Shown instead of your name. Don't use your real name or your baby's name.</T>
+        <T sub>Shown instead of your name. Don’t use your real name or your baby’s name.</T>
         <Field testID="alias" placeholder="e.g. River" value={name} onChangeText={(x) => { setName(x); setErr(null); }} maxLength={24} />
         {err ? <T sub size={13}>{err}</T> : null}
         <Btn label="Save alias" disabled={name.trim().length < 2} onPress={async () => {
@@ -129,12 +129,12 @@ function VillageGate({ children, browse }: { children: React.ReactNode; browse?:
     <>
       {k.devSandbox ? (
         <Card>
-          <T sub size={13}>🛠 Practice Village — sample community on this phone only. Posts aren't shared. You're a moderator here.</T>
+          <T sub size={13}>🛠 Practice Village — sample community on this phone only. Posts aren’t shared. You’re a moderator here.</T>
           {k.devServer ? <Link label="Switch to the real Village" onPress={() => k.setPractice(false)} /> : null}
         </Card>
       ) : k.devServer && k.user?.anon ? (
         <Card>
-          <T sub size={13}>🛠 Developer account — this is the real Village, shared with other testers. You're a moderator.</T>
+          <T sub size={13}>🛠 Developer account — this is the real Village, shared with other testers. You’re a moderator.</T>
           <Link label="Show the sample community instead" onPress={() => k.setPractice(true)} />
         </Card>
       ) : null}
@@ -272,7 +272,7 @@ function Groups() {
     <>
       <Card>
         <T bold>My groups</T>
-        <T sub size={13}>Personal account only — family members don't see your groups.</T>
+        <T sub size={13}>Personal account only — family members don’t see your groups.</T>
       </Card>
       {approved.map((g) => <ListRow key={g.id} title={g.name} sub={g.kind === 'approval' ? 'Restricted · Enter privately' : 'Members only'} onPress={() => nav.push('group', { id: g.id })} />)}
       {!approved.length ? <Empty text="Join a group below." /> : null}
@@ -298,9 +298,9 @@ function Groups() {
       </Sheet>
       <Sheet visible={privacy} title="Privacy" onClose={() => setPrivacy(false)}>
         <T>• You appear only by your alias.</T>
-        <T>• Family admins can't see your groups, chats or posts.</T>
-        <T>• Blocked people can't see your posts or message you.</T>
-        <T>• Screenshots can't be prevented — share carefully.</T>
+        <T>• Family admins can’t see your groups, chats or posts.</T>
+        <T>• Blocked people can’t see your posts or message you.</T>
+        <T>• Screenshots can’t be prevented — share carefully.</T>
         <Btn label="Blocked accounts" kind="soft" onPress={() => { setPrivacy(false); nav.push('blocked'); }} />
       </Sheet>
     </>
@@ -361,9 +361,6 @@ export function PostScreen() {
   const [voted, setVoted] = useState<Set<string>>(new Set());
   const id = nav.params?.id;
   const top = useIsTop();
-  useEffect(() => {
-    if (top && p !== undefined) load();
-  }, [top]);
   const load = async () => {
     const [a, b, s] = await Promise.all([
       vdb().from('posts').select('*').eq('id', id).maybeSingle(),
@@ -383,6 +380,9 @@ export function PostScreen() {
       setGroup(g.data?.name ?? null);
     }
   };
+  useEffect(() => {
+    if (top && p !== undefined) load();
+  }, [top]);
   useEffect(() => {
     load();
     const ch = vdb().channel('post-' + id + '-' + Math.random().toString(36).slice(2)).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'replies', filter: `post_id=eq.${id}` }, () => load()).subscribe();
@@ -1021,7 +1021,7 @@ export function ProductScreen() {
       <Btn label="View at Example Store" onPress={() => setGo(true)} />
       <Btn label="Back to Pantry" kind="ghost" onPress={nav.pop} />
       <Sheet visible={go} title="Leaving Kobbi" onClose={() => setGo(false)}>
-        <T>Shop partners aren't confirmed yet, so this is an example only. No link is opened.</T>
+        <T>Shop partners aren’t confirmed yet, so this is an example only. No link is opened.</T>
         <Btn label="OK" onPress={() => setGo(false)} />
       </Sheet>
     </Page>

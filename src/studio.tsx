@@ -203,7 +203,9 @@ export function StudioEditScreen() {
           state.slots[u.i].ref = await savePhoto(toFile(u.data, `kobbi-month-${u.i}-${Date.now()}.${png ? 'png' : 'jpg'}`), f.id);
         }
         const data = { photo, studio: 'poster', ratio: m.ratio, poster: state };
-        if (editing) await k.updateEvent(editing.id, { data });
+        if (editing) {
+          if (!await k.updateEvent(editing.id, { data })) throw new Error("Poster changes could not be saved. Please retry.");
+        }
         else if (!(await k.addEvent({ type: 'photo', started_at: new Date().toISOString(), note: 'First-year poster', data }))) throw new Error("The poster didn't save. Try again.");
         autoBackup(k, photo, 'portrait', 'first-year-poster.jpg', local);
       } else {
@@ -223,6 +225,7 @@ export function StudioEditScreen() {
 
   const onMessage = async (m: any) => {
     try {
+      if (working.current) return;
       if (m.t === 'ready') await init();
       else if (m.t === 'dirty') dirty.current = true;
       else if (m.t === 'pick') await pick(m.camera, m.multi);

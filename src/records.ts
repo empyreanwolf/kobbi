@@ -1,3 +1,4 @@
+import { ageParts, sleepTotal } from './calendar';
 import { AvatarCfg, Ev, Member } from './types';
 import { defaultAvatar } from './avatar';
 
@@ -9,14 +10,9 @@ export const avatarOf = (m: Member, i = 0): AvatarCfg => m.avatar ?? { ...defaul
 export const memberName = (members: Member[], id: string | null | undefined) => members.find((m) => m.id === id)?.label ?? 'Someone';
 
 export function babyAge(birth: string, at = new Date()) {
-  const b = new Date(birth + 'T00:00:00');
-  let months = (at.getFullYear() - b.getFullYear()) * 12 + at.getMonth() - b.getMonth();
-  if (at.getDate() < b.getDate()) months--;
-  const anchor = new Date(b);
-  anchor.setMonth(b.getMonth() + Math.max(0, months));
-  const days = Math.max(0, Math.floor((at.getTime() - anchor.getTime()) / DAY));
+  const { months, days } = ageParts(birth, at);
   if (months <= 0) {
-    const d = Math.max(0, Math.floor((at.getTime() - b.getTime()) / DAY));
+    const d = days;
     return d < 14 ? `${d} day${d === 1 ? '' : 's'}` : `${Math.floor(d / 7)} weeks, ${d % 7} day${d % 7 === 1 ? '' : 's'}`;
   }
   return `${months} month${months === 1 ? '' : 's'}, ${days} day${days === 1 ? '' : 's'}`;
@@ -92,13 +88,8 @@ export function dayTotals(evs: Ev[], d: Date) {
   const nursingMeasured = day.filter((e) => e.type === 'feed' && e.subtype === 'nursing').reduce((a, e) => a + (e.data?.measured_ml ?? 0), 0);
   const pumped = day.filter((e) => e.type === 'pump').reduce((a, e) => a + (e.ml ?? 0), 0);
   const start = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
-  const end = start + DAY;
-  // sleep that overlaps this calendar day
-  const sleepMs = evs.filter((e) => e.type === 'sleep').reduce((a, e) => {
-    const s = new Date(e.started_at).getTime();
-    const f = e.ended_at ? new Date(e.ended_at).getTime() : Math.min(Date.now(), end);
-    return a + Math.max(0, Math.min(f, end) - Math.max(s, start));
-  }, 0);
+  const end = new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1).getTime();
+  const sleepMs = sleepTotal(evs, start, end);
   return {
     records: day,
     bottle,

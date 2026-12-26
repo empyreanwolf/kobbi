@@ -67,7 +67,7 @@ export function BottleScreen() {
     if (batch) data.batch = batch.id;
     const fields = { subtype: milk, ml: total, started_at: when.toISOString(), note: note.trim() || null, data };
     let id = edit?.id;
-    if (edit) await k.updateEvent(edit.id, fields);
+    if (edit) { if (!await k.updateEvent(edit.id, fields)) { setBusy(false); return; } }
     else id = (await k.addEvent({ type: 'feed', ...fields }))?.id;
     // stored milk is reduced once, by the breast-milk part of this feed
     if (batch && id && !(batch.data.used ?? []).some((u) => u.feedId === id)) {
@@ -219,11 +219,12 @@ export function NursingScreen() {
     const b = bank(s);
     const endSide: 'L' | 'R' | null = s.active ?? s.lastSide ?? (b.right > 0 ? 'R' : b.left > 0 ? 'L' : null);
     const start = b.startedAt ?? new Date(Date.now() - (b.left + b.right) * 1000).toISOString();
-    await k.addEvent({
+    const saved = await k.addEvent({
       type: 'feed', subtype: 'nursing', started_at: start, ended_at: new Date().toISOString(),
       side: b.left && b.right ? 'LR' : b.left ? 'L' : 'R', ml: null,
       data: { left_s: Math.round(b.left), right_s: Math.round(b.right), first: b.first, last: endSide, measured_ml: measured || undefined },
     });
+    if (!saved) { setBusy(false); return; }
     await cancelNudge(s.nudge);
     await AsyncStorage.removeItem(NURSE_KEY);
     setBusy(false);
@@ -336,7 +337,7 @@ export function PumpScreen() {
   };
   const L = s.left + (s.lOn ? (Date.now() - s.lOn) / 1000 : 0);
   const R = s.right + (s.rOn ? (Date.now() - s.rOn) / 1000 : 0);
-  const now = () => Date.now();
+  const now = Date.now;
   const startedAt = (n: PumpState) => n.startedAt ?? new Date().toISOString();
   const toggle = (side: 'L' | 'R') => {
     if (side === 'L') put(s.lOn ? { ...s, left: L, lOn: null } : { ...s, lOn: now(), startedAt: startedAt(s) });
@@ -355,17 +356,19 @@ export function PumpScreen() {
       side: mode === 'lr' ? (lm && rm ? 'LR' : lm ? 'L' : 'R') : null, note: note.trim() || null,
       data: { left_s: Math.round(L), right_s: Math.round(R), mode, left_ml: mode === 'lr' ? lm || null : null, right_ml: mode === 'lr' ? rm || null : null, storage: store },
     });
-    if (ev && store !== 'none') {
+    if (!ev) { setBusy(false); return; }
+    let stored = false;
+    if (store !== 'none') {
       const n = k.events.filter((e) => e.type === 'stash').length + 1;
-      await k.addEvent({
+      stored = !!await k.addEvent({
         type: 'stash', ml: total, started_at: new Date().toISOString(),
         data: { loc: store, state: store === 'freezer' ? 'frozen' : 'fresh', label: `Batch ${String(n).padStart(2, '0')}`, storedAt: new Date().toISOString(), used: [], pumpId: id, history: [{ at: new Date().toISOString(), what: `Stored ${total} mL in the ${store}`, by: k.meId }] },
       });
-      if (!k.settings.stashOn) k.setSettings({ stashOn: true });
+      if (stored && !k.settings.stashOn) k.setSettings({ stashOn: true });
     }
     await AsyncStorage.removeItem(PUMP_KEY);
     setBusy(false);
-    if (ev) nav.replace('saved', { title: 'Pump session saved', line: `${total} mL expressed${store !== 'none' ? ` · stored in the ${store}` : ''}`, note: 'Expressed milk is not added to the baby’s intake. Log a feed when it is used.' });
+    if (ev) nav.replace('saved', { title: 'Pump session saved', line: `${total} mL expressed${stored ? ` · stored in the ${store}` : store !== 'none' ? ' · stash not saved' : ''}`, note: 'Expressed milk is not added to the baby’s intake. Log a feed when it is used.' });
   };
   if (!loaded) return null;
 
@@ -536,9 +539,9 @@ export function DiaperSheet({ visible, onClose, edit }: { visible: boolean; onCl
     setBusy(true);
     const data = { urine: wet ? urine : null, stoolColor: dirty ? color : null, texture: dirty ? texture : null, frothy: dirty ? frothy || undefined : undefined };
     const fields = { subtype: type, started_at: when.toISOString(), note: note.trim() || null, data };
-    if (edit) await k.updateEvent(edit.id, fields);
-    else await k.addEvent({ type: 'diaper', ...fields });
+    const saved = edit ? await k.updateEvent(edit.id, fields) : await k.addEvent({ type: 'diaper', ...fields });
     setBusy(false);
+    if (!saved) return;
     k.say(type === 'dry' ? 'Diaper check saved' : 'Diaper change saved');
     onClose();
   };
@@ -654,7 +657,7 @@ export function StartSleepSheet({ visible, onClose }: { visible: boolean; onClos
       <Link label="Add a past sleep" onPress={() => setPast(true)} />
       <Row>
         <Btn label="Cancel" kind="ghost" style={{ flex: 1 }} onPress={onClose} />
-        <Btn testID="start-sleep" label="Start sleep" style={{ flex: 1 }} disabled={!!running} onPress={async () => { await k.addEvent({ type: 'sleep', started_at: when.toISOString(), data: { kind } }); onClose(); }} />
+        <Btn testID="start-sleep" label="Start sleep" style={{ flex: 1 }} disabled={!!running} onPress={async () => { if (await k.addEvent({ type: 'sleep', started_at: when.toISOString(), data: { kind } })) onClose(); }} />
       </Row>
       {running ? <T sub size={13} center>A sleep timer is already running.</T> : null}
       <DateTimeSheet visible={time} value={when} onClose={() => setTime(false)} onPick={setWhen} />
@@ -665,7 +668,7 @@ export function StartSleepSheet({ visible, onClose }: { visible: boolean; onClos
 
 export function PastSleepSheet({ visible, onClose, edit }: { visible: boolean; onClose: () => void; edit?: Ev }) {
   const k = useKobbi();
-  const [a, setA] = useState(new Date(Date.now() - 3600_000));
+  const [a, setA] = useState(() => new Date(Date.now() - 3600_000));
   const [b, setB] = useState(new Date());
   const [kind, setKind] = useState<'nap' | 'night'>('nap');
   const [pick, setPick] = useState<'a' | 'b' | null>(null);
@@ -685,9 +688,8 @@ export function PastSleepSheet({ visible, onClose, edit }: { visible: boolean; o
       <T sub center>{bad ? 'Wake time must be after the start.' : `Duration · ${fmtMin(b.getTime() - a.getTime())}`}</T>
       <Btn label="Save sleep" disabled={bad} onPress={async () => {
         const f = { started_at: a.toISOString(), ended_at: b.toISOString(), data: { ...(edit?.data ?? {}), kind } };
-        if (edit) await k.updateEvent(edit.id, f);
-        else await k.addEvent({ type: 'sleep', ...f });
-        onClose();
+        const saved = edit ? await k.updateEvent(edit.id, f) : await k.addEvent({ type: 'sleep', ...f });
+        if (saved) onClose();
       }} />
       {edit ? <Btn label="Delete record" kind="ghost" onPress={() => setDel(true)} /> : null}
       <DateTimeSheet visible={pick !== null} value={pick === 'a' ? a : b} onClose={() => setPick(null)} onPick={(d) => (pick === 'a' ? setA(d) : setB(d))} />
@@ -698,7 +700,7 @@ export function PastSleepSheet({ visible, onClose, edit }: { visible: boolean; o
 
 export function WakeSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const k = useKobbi();
-  useTick(30_000);
+  const tick = useTick(30_000);
   const running = k.events.find((e) => e.type === 'sleep' && !e.ended_at);
   const [when, setWhen] = useState(new Date());
   const [time, setTime] = useState(false);
@@ -709,13 +711,13 @@ export function WakeSheet({ visible, onClose }: { visible: boolean; onClose: () 
   const bad = when.getTime() <= new Date(running.started_at).getTime();
   return (
     <Sheet visible={visible} title="Wake up" onClose={onClose}>
-      <T bold>{k.family?.baby_name} has been asleep {fmtMin(Date.now() - new Date(running.started_at).getTime())}</T>
+      <T bold>{k.family?.baby_name} has been asleep {fmtMin(tick - new Date(running.started_at).getTime())}</T>
       <T sub>Started {fmtWhen(running.started_at)} · {running.data?.kind === 'night' ? 'Night sleep' : 'Nap'}</T>
       <ListRow title="End time" sub={fmtWhen(when)} onPress={() => setTime(true)} />
       {bad ? <T sub size={13}>End time must be after the start.</T> : null}
       <Row>
         <Btn label="Cancel" kind="ghost" style={{ flex: 1 }} onPress={onClose} />
-        <Btn testID="save-wake" label="Save wake up" style={{ flex: 1 }} disabled={bad} onPress={async () => { await k.updateEvent(running.id, { ended_at: when.toISOString() }); onClose(); }} />
+        <Btn testID="save-wake" label="Save wake up" style={{ flex: 1 }} disabled={bad} onPress={async () => { if (await k.updateEvent(running.id, { ended_at: when.toISOString() })) onClose(); }} />
       </Row>
       <DateTimeSheet visible={time} value={when} onClose={() => setTime(false)} onPick={setWhen} />
     </Sheet>
@@ -768,7 +770,7 @@ export function SupplementsScreen() {
         </>
       ) : (
         <>
-          <T sub size={13}>Only you see these. They never appear in the baby's shared timeline.</T>
+          <T sub size={13}>Only you see these. They never appear in the baby’s shared timeline.</T>
           {MY_SUPPS.map((n) => {
             const today = myToday(n);
             const counter = n === 'Water' || n === 'Coffee';
@@ -786,10 +788,10 @@ export function SupplementsScreen() {
         <Field label="Amount (optional)" placeholder="e.g. 1 drop, 0.5 mL" value={amount} onChangeText={setAmount} />
         <ListRow title="Time" sub={fmtWhen(when)} onPress={() => setTime(true)} />
         {k.canLog ? <Btn testID="log-drop" label={selLog ? 'Log another dose' : 'Log dose'} onPress={async () => {
-          await k.addEvent({ type: 'supplement', subtype: sel!, started_at: when.toISOString(), data: amount.trim() ? { amount: amount.trim() } : {} });
+          if (!await k.addEvent({ type: 'supplement', subtype: sel!, started_at: when.toISOString(), data: amount.trim() ? { amount: amount.trim() } : {} })) return;
           k.say(`${sel} logged`);
           setSel(null);
-        }} /> : <T sub>View only · you can't log.</T>}
+        }} /> : <T sub>View only · you can’t log.</T>}
         {selLog ? <Btn label="Review today's entry" kind="ghost" onPress={() => { setSel(null); nav.push('editRecord', { id: selLog.id }); }} /> : null}
         <DateTimeSheet visible={time} value={when} onClose={() => setTime(false)} onPick={setWhen} />
       </Sheet>
@@ -848,7 +850,7 @@ export function QuickRecordScreen() {
           <Keypad value={val} onChange={setVal} maxLen={4} decimals={1} />
           <ListRow title="Method and time" sub={`${method} · ${fmtClock(when.toISOString())}`} onPress={() => setMSheet(true)} />
           <Btn testID="save-temp" label="Save temperature" disabled={!validT || !k.canLog} onPress={async () => {
-            await k.addEvent({ type: 'temp', started_at: when.toISOString(), data: { c, method } });
+            if (!await k.addEvent({ type: 'temp', started_at: when.toISOString(), data: { c, method } })) { if (c >= 38) setAlert({ c }); return; }
             if (c >= 38) setAlert({ c });
             else k.say('Temperature saved');
             reset();
@@ -861,13 +863,13 @@ export function QuickRecordScreen() {
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
             {FOODS.map((f) => <Chip small key={f} label={f} on={food === f} onPress={() => setFood(f)} />)}
           </View>
-          {hit ? <Card style={{ borderColor: t.danger }}><T bold>Saved allergen label: {hit}</T><T sub size={13}>This is your family's reminder only — it can't tell you whether a food is safe.</T></Card> : null}
+          {hit ? <Card style={{ borderColor: t.danger }}><T bold>Saved allergen label: {hit}</T><T sub size={13}>This is your family’s reminder only — it can’t tell you whether a food is safe.</T></Card> : null}
           <Field label="Amount · Optional" placeholder="Quantity and unit, e.g. 2 tbsp" value={amt} onChangeText={setAmt} />
           <ListRow title="Date and time" sub={fmtWhen(when)} onPress={() => setTime(true)} />
           <Field label="Observation" placeholder="Add a note, e.g. liked it, rash, refused" value={obs} onChangeText={setObs} />
           <Btn label="Review saved allergens" kind="ghost" onPress={() => setAllergy(true)} />
           <Btn testID="save-meal" label="Save meal" disabled={!food.trim() || !k.canLog} onPress={async () => {
-            await k.addEvent({ type: 'solid', subtype: food.trim(), started_at: when.toISOString(), note: obs.trim() || null, data: { amount: amt.trim() || null } });
+            if (!await k.addEvent({ type: 'solid', subtype: food.trim(), started_at: when.toISOString(), note: obs.trim() || null, data: { amount: amt.trim() || null } })) return;
             k.say('Meal saved');
             reset();
           }} />
@@ -877,7 +879,7 @@ export function QuickRecordScreen() {
           <Field multiline label="Note" placeholder="Anything the family should know" value={note} onChangeText={setNote} />
           <ListRow title="Date and time" sub={fmtWhen(when)} onPress={() => setTime(true)} />
           <Btn testID="save-note" label="Save note" disabled={!note.trim() || !k.canLog} onPress={async () => {
-            await k.addEvent({ type: 'note', started_at: when.toISOString(), note: note.trim() });
+            if (!await k.addEvent({ type: 'note', started_at: when.toISOString(), note: note.trim() })) return;
             k.say('Note saved');
             reset();
           }} />
@@ -892,22 +894,22 @@ export function QuickRecordScreen() {
       </Sheet>
       <DateTimeSheet visible={time} value={when} onClose={() => setTime(false)} onPick={setWhen} />
       <Sheet visible={allergy} title="Saved allergens" onClose={() => setAllergy(false)}>
-        <T sub size={13}>Labels your family wants reminding about. They can't establish whether a food is safe.</T>
+        <T sub size={13}>Labels your family wants reminding about. They can’t establish whether a food is safe.</T>
         {allergens.map((a) => <ListRow key={a} title={a} right={<Link label="Remove" onPress={() => k.updatePrefs({ allergens: allergens.filter((x) => x !== a) })} />} />)}
         {!allergens.length ? <Empty text="No labels saved." /> : null}
         <Field placeholder="Add a label, e.g. Egg" value={newAllergen} onChangeText={setNewAllergen} />
         <Btn label="Add label" disabled={!newAllergen.trim()} onPress={() => { k.updatePrefs({ allergens: [...allergens, newAllergen.trim()] }); setNewAllergen(''); }} />
       </Sheet>
-      <Sheet visible={!!alert} title={`${alert?.c} °C recorded`} onClose={() => setAlert(null)}>
+      <Sheet visible={!!alert} title={`${alert?.c} °C`} onClose={() => setAlert(null)}>
         {age < 90 ? (
           <Card style={{ borderColor: t.danger }}>
             <T bold>Babies under 3 months with a temperature of 38 °C or higher should be seen by a doctor straight away.</T>
-            <T sub size={13}>Call your doctor or go to a children's emergency department now. If your baby is hard to wake, struggling to breathe or has a seizure, call {k.settings.emergency}.</T>
+            <T sub size={13}>Call your doctor or go to a children’s emergency department now. If your baby is hard to wake, struggling to breathe or has a seizure, call {k.settings.emergency}.</T>
           </Card>
         ) : (
           <Card>
             <T bold>This is a fever.</T>
-            <T sub size={13}>Keep an eye on feeding, wet diapers and alertness. Contact your doctor if you're worried, the fever lasts more than a day or two, or your baby seems unwell. If your baby is hard to wake or struggling to breathe, call {k.settings.emergency}.</T>
+            <T sub size={13}>Keep an eye on feeding, wet diapers and alertness. Contact your doctor if you’re worried, the fever lasts more than a day or two, or your baby seems unwell. If your baby is hard to wake or struggling to breathe, call {k.settings.emergency}.</T>
           </Card>
         )}
         <Btn label="Find nearby care" onPress={() => { setAlert(null); nav.push('clinics'); }} />

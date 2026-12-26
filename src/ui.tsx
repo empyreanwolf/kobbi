@@ -48,11 +48,12 @@ export const useTheme = (): Theme => {
 
 /** Re-render every `ms` so timers/relative times stay fresh. */
 export function useTick(ms = 1000) {
-  const [, set] = useState(0);
+  const [now, set] = useState(() => Date.now());
   useEffect(() => {
-    const t = setInterval(() => set((x) => x + 1), ms);
+    const t = setInterval(() => set(Date.now()), ms);
     return () => clearInterval(t);
   }, [ms]);
+  return now;
 }
 
 export function Card({ children, style, onPress }: { children: React.ReactNode; style?: StyleProp<ViewStyle>; onPress?: () => void }) {

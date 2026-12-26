@@ -138,7 +138,7 @@ export function GrowthCard() {
             {METRICS.map((m) => <Chip key={m.k} label={m.label} on={metric === m.k} onPress={() => setMetric(m.k)} />)}
           </Row>
           <GrowthChart metric={metric} sex={sex} birth={family.baby_birth} evs={events} width={Math.min(width, 560) - 70} />
-          <T sub size={11}>Lines show the 3rd–97th WHO percentiles. Percentiles describe, they don't diagnose — your doctor looks at the trend.</T>
+          <T sub size={11}>Lines show the 3rd–97th WHO percentiles. Percentiles describe, they don’t diagnose — your doctor looks at the trend.</T>
         </>
       )}
       {canLog && (adding ? (

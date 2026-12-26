@@ -122,10 +122,12 @@ export function MeasureScreen() {
   const [lo, hi] = m === 'weight' ? [0.4, 30] : m === 'length' ? [25, 130] : [20, 60];
   const ok = val !== '' && !val.endsWith('.') && value >= lo && value <= hi;
   const save = async (replace?: Ev) => {
-    if (replace) await k.deleteEvent(replace.id);
     const data = { [m]: value };
-    if (edit) await k.updateEvent(edit.id, { started_at: when.toISOString(), note: note.trim() || null, data: { ...edit.data, ...data } });
-    else await k.addEvent({ type: 'growth', started_at: when.toISOString(), note: note.trim() || null, data });
+    const saved = edit
+      ? await k.updateEvent(edit.id, { started_at: when.toISOString(), note: note.trim() || null, data: { ...edit.data, ...data } })
+      : await k.addEvent({ type: 'growth', started_at: when.toISOString(), note: note.trim() || null, data });
+    if (!saved) return;
+    if (replace && replace.id !== edit?.id) await k.deleteEvent(replace.id);
     k.say(`${MLABEL[m]} saved`);
     nav.pop();
   };
@@ -245,7 +247,8 @@ function Milestones() {
         <Btn testID="save-first" label={busy ? 'Saving…' : 'Save first'} disabled={!title.trim() || busy || !k.canLog} onPress={async () => {
           setBusy(true);
           const ph = photo ? await savePhoto(photo, k.family!.id).catch(() => null) : null;
-          await k.addEvent({ type: 'milestone', subtype: title.trim(), started_at: when.toISOString(), note: note.trim() || null, data: { category: cat?.key ?? 'custom', photo: ph } });
+          if (photo && !ph) { setBusy(false); k.fail('The photo could not be saved. Retry or remove the photo.'); return; }
+          if (!await k.addEvent({ type: 'milestone', subtype: title.trim(), started_at: when.toISOString(), note: note.trim() || null, data: { category: cat?.key ?? 'custom', photo: ph } })) { setBusy(false); return; }
           autoBackup(k, ph, 'milestone', `${when.toISOString().slice(0, 10)}-${title.trim().replace(/[^\w -]/g, '')}.jpg`, photo ?? undefined);
           setBusy(false);
           setCat(null);

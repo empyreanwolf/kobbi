@@ -157,7 +157,7 @@ export function FamilyScreen() {
           {pending.map((m) => (
             <Card key={m.id}>
               <T bold>{m.label} · {m.name}</T>
-              <T sub size={13}>Asked for {ROLE[m.role].toLowerCase()} access{m.camera ? ' with camera' : ''}. Approve only people you expected — an email or name doesn't prove who someone is.</T>
+              <T sub size={13}>Asked for {ROLE[m.role].toLowerCase()} access{m.camera ? ' with camera' : ''}. Approve only people you expected — an email or name doesn’t prove who someone is.</T>
               <Row>
                 <Btn small label="Decline" kind="ghost" style={{ flex: 1 }} onPress={() => k.removeMember(m.id)} />
                 <Btn testID={`approve-${m.label}`} small label="Approve" style={{ flex: 1 }} onPress={async () => { if (await k.setMember(m.id, { status: 'active' })) k.say(`${m.label} can now see ${k.family?.baby_name}`); }} />
@@ -358,7 +358,7 @@ export function PrivacyScreen() {
       <Sheet visible={del === 1} title="Before you delete" onClose={() => setDel(0)}>
         <T>• Your account, private entries and community posts are deleted.</T>
         <T>• Care records you logged stay with the family so their history is complete.</T>
-        <T>• If you're the only member, the whole family space is deleted.</T>
+        <T>• If you’re the only member, the whole family space is deleted.</T>
         <T>• {k.isAdmin && k.members.filter((m) => m.role === 'owner').length < 2 && k.members.length > 1 ? 'You are the only admin — make someone else an admin first.' : 'Files you exported earlier can’t be recalled.'}</T>
         <Btn label="Continue" kind="danger" disabled={k.isAdmin && k.members.filter((m) => m.role === 'owner').length < 2 && k.members.length > 1} onPress={() => { setDel(0); afterSheet(() => setDel(2)); }} />
       </Sheet>
@@ -418,7 +418,7 @@ export function AppearanceScreen() {
       <Toggle title="Reduce motion" value={s.reduceMotion} onChange={(v) => k.setSettings({ reduceMotion: v })} />
       <Toggle title="Larger text" value={s.largeText} onChange={(v) => k.setSettings({ largeText: v })} />
       <Btn label="Save appearance" onPress={() => { k.say('Appearance saved for your account'); nav.pop(); }} />
-      <T sub size={12} center>Applies to your account only. Care records and other caregivers' settings don't change.</T>
+      <T sub size={12} center>Applies to your account only. Care records and other caregivers’ settings don’t change.</T>
     </Page>
   );
 }
@@ -448,7 +448,7 @@ export function FeaturesScreen() {
         <Btn label="Notifications" kind="soft" style={{ flex: 1 }} onPress={() => nav.push('notifications')} />
         <Btn label="Save preferences" style={{ flex: 1 }} onPress={() => { k.say('Preferences saved'); nav.pop(); }} />
       </Row>
-      <T sub size={12}>Hiding a tool never deletes records or changes anyone else's access.</T>
+      <T sub size={12}>Hiding a tool never deletes records or changes anyone else’s access.</T>
     </Page>
   );
 }
@@ -484,7 +484,7 @@ export function HelpScreen() {
       <Sheet visible={contact} title="Contact support" onClose={() => setContact(false)}>
         <Field multiline placeholder="What happened? Don't include baby records — we never attach them." value={msg} onChangeText={setMsg} />
         <Btn label="Review and send by email" disabled={!msg.trim()} onPress={() => { Linking.openURL(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Kobbi ${BUILD} support`)}&body=${encodeURIComponent(msg)}`); setContact(false); }} />
-        <T sub size={12}>Opens your email app so you can check the message before it's sent.</T>
+        <T sub size={12}>Opens your email app so you can check the message before it’s sent.</T>
       </Sheet>
     </Page>
   );
@@ -584,7 +584,7 @@ export function PhotoBackupScreen() {
       <Header title="Photo backup" onBack={nav.pop} />
       <Card>
         <T bold>Extra copies, just for you</T>
-        <T sub size={13}>Your family still shares photos privately in Kobbi. Backup adds a copy to your own photo library, in an album called “Kobbi”. Only your account's settings change.</T>
+        <T sub size={13}>Your family still shares photos privately in Kobbi. Backup adds a copy to your own photo library, in an album called “Kobbi”. Only your account’s settings change.</T>
       </Card>
 
       <T bold>{Platform.OS === 'ios' ? 'Apple Photos (this iPhone)' : Platform.OS === 'android' ? 'This phone’s gallery' : 'Phone Photos'}</T>

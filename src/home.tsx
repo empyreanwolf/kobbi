@@ -40,7 +40,7 @@ async function logNurseryTap(k: ReturnType<typeof useKobbi>, target: 'cot' | 'ba
   pending.current = true;
   try {
     if (running) {
-      await k.updateEvent(running.id, { ended_at: now.toISOString() });
+      if (!await k.updateEvent(running.id, { ended_at: now.toISOString() })) return;
       k.say(`Woke up at ${fmtClock(now.toISOString())}`, () => k.updateEvent(running.id, { ended_at: null }));
     } else {
       const hour = now.getHours();
@@ -128,7 +128,7 @@ function Nursery({ me, sleeping, reduce, tired, party }: { me?: Member; sleeping
 
 /* ---------------- Home ---------------- */
 export function HomeScreen() {
-  useTick(30_000);
+  const tick = useTick(30_000);
   const k = useKobbi();
   const t = useTheme();
   const nav = useNav();
@@ -151,7 +151,7 @@ export function HomeScreen() {
   const birthday = isMonthBirthday(family.baby_birth);
   const months = monthAge(family.baby_birth);
   // private: only this person's own mood history, never shown to the family
-  const recentMoods = mood.rows.filter((r) => r.data?.mood && r.day && Date.now() - new Date(r.day + 'T12:00:00').getTime() < 4 * 86400000).slice(0, 3);
+  const recentMoods = mood.rows.filter((r) => r.data?.mood && r.day && tick - new Date(r.day + 'T12:00:00').getTime() < 4 * 86400000).slice(0, 3);
   const lowRun = recentMoods.length >= 3 && recentMoods.every((r) => r.data.mood === 'rainy' || r.data.mood === 'stormy');
   const sleeping = activeSleep(events);
   const night = isNightNow(settings);
@@ -242,7 +242,7 @@ export function HomeScreen() {
       {lowRun ? (
         <Card>
           <T bold>A few heavy days 💛</T>
-          <T sub size={13}>You've felt rainy or stormy for a few days. That's common with a new baby, and you don't have to carry it alone. Only you can see this.</T>
+          <T sub size={13}>You’ve felt rainy or stormy for a few days. That’s common with a new baby, and you don’t have to carry it alone. Only you can see this.</T>
           <Row>
             <Btn small kind="soft" label="Find support" style={{ flex: 1 }} onPress={() => nav.push('support')} />
             <Btn small kind="ghost" label="My Rest" style={{ flex: 1 }} onPress={() => nav.push('myRest')} />
@@ -254,7 +254,7 @@ export function HomeScreen() {
         <Row style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1 }}>
             <T bold size={17}>{sleeping ? `${family.baby_name} is ${sleeping.data?.kind === 'night' ? 'asleep' : 'napping'}` : `${family.baby_name} is awake`}</T>
-            <T sub size={13}>{babyAge(family.baby_birth)}{sleeping ? ` · since ${fmtClock(sleeping.started_at)} (${fmtMin(Date.now() - new Date(sleeping.started_at).getTime())})` : lastWake ? ` · woke ${fmtClock(lastWake.ended_at!)}` : ''}</T>
+            <T sub size={13}>{babyAge(family.baby_birth)}{sleeping ? ` · since ${fmtClock(sleeping.started_at)} (${fmtMin(tick - new Date(sleeping.started_at).getTime())})` : lastWake ? ` · woke ${fmtClock(lastWake.ended_at!)}` : ''}</T>
           </View>
           {k.canLog ? <Btn testID="sleep-toggle" small label={sleeping ? 'Wake up' : 'Start sleep'} onPress={() => setSheet(sleeping ? 'wake' : 'sleep')} /> : null}
         </Row>
@@ -500,7 +500,7 @@ function nextRecipient(k: ReturnType<typeof useKobbi>, r?: string) {
 function FeedReminderSheet({ visible, onClose, at }: { visible: boolean; onClose: () => void; at: number | null }) {
   const k = useKobbi();
   const rule = k.family?.prefs?.feed ?? {};
-  const [when, setWhen] = useState<Date>(at ? new Date(at) : new Date(Date.now() + 3 * H));
+  const [when, setWhen] = useState<Date>(() => at ? new Date(at) : new Date(Date.now() + 3 * H));
   const [changed, setChanged] = useState(false);
   const [recipient, setRecipient] = useState(rule.recipient ?? 'duty');
   const [early, setEarly] = useState(rule.earlyCancel !== false);
@@ -528,7 +528,7 @@ function FeedReminderSheet({ visible, onClose, at }: { visible: boolean; onClose
         <Btn label={rule.off ? 'Turn on' : 'Turn off'} kind="ghost" style={{ flex: 1 }} onPress={() => save({ off: !rule.off })} />
       </Row>
       <Btn testID="save-feed-rem" label="Save reminder" onPress={() => save({ snoozeUntil: null })} />
-      <T sub size={12} center>Changes this family's feed reminder. The diaper check keeps its own schedule.</T>
+      <T sub size={12} center>Changes this family’s feed reminder. The diaper check keeps its own schedule.</T>
       <DateTimeSheet visible={time} value={when} allowFuture onClose={() => setTime(false)} onPick={(d) => { setWhen(d); setChanged(true); }} title="Next milk feed" />
     </Sheet>
   );
@@ -571,11 +571,12 @@ let readIds = new Set<string>();
 AsyncStorage.getItem(READ_KEY).then((x) => { if (x) readIds = new Set(JSON.parse(x)); });
 
 function useNotes(): Note[] {
+  const tick = useTick(60_000);
   const k = useKobbi();
   const nav = useNav();
   return useMemo(() => {
     const out: Note[] = [];
-    const since = Date.now() - 3 * 86400000;
+    const since = tick - 3 * 86400000;
     for (const e of k.events) {
       const ts = new Date(e.started_at).getTime();
       if (ts < since) break;
@@ -595,7 +596,7 @@ function useNotes(): Note[] {
     }
     if (k.isAdmin) for (const m of k.members.filter((x) => x.status === 'pending')) out.push({ id: 'join' + m.id, at: m.created_at ?? new Date().toISOString(), title: 'Family invitation', sub: `${m.label} · Pending approval`, cat: 'family', go: () => nav.push('family') });
     return out.sort((a, b) => b.at.localeCompare(a.at));
-  }, [k.events, k.handovers, k.members]);
+  }, [k.events, k.handovers, k.members, k.isAdmin, tick, nav]);
 }
 function useUnread() {
   const k = useKobbi();
@@ -608,8 +609,9 @@ export function NotificationsScreen() {
   const t = useTheme();
   const [f, setF] = useState<'all' | 'care' | 'family' | 'monitor'>('all');
   const [, force] = useState(0);
+  const tick = useTick(15_000);
   const mons = useMonitors().list ?? [];
-  const monNotes: Note[] = mons.filter((m) => m.settings?.offlineAlert !== false && m.last_seen && !m.privacy && Date.now() - new Date(m.last_seen).getTime() > 60_000 && Date.now() - new Date(m.last_seen).getTime() < 86400000)
+  const monNotes: Note[] = mons.filter((m) => m.settings?.offlineAlert !== false && m.last_seen && !m.privacy && tick - new Date(m.last_seen).getTime() > 60_000 && tick - new Date(m.last_seen).getTime() < 86400000)
     .map((m) => ({ id: `mon-${m.id}-${m.last_seen}`, at: new Date(new Date(m.last_seen!).getTime() + 60_000).toISOString(), title: 'Camera offline', sub: `${m.name} · last image ${fmtClock(m.last_seen!)}`, cat: 'monitor' as const, go: () => nav.push('sleep', { tab: 'monitor' }) }));
   const notes = [...useNotes(), ...monNotes].sort((a, b) => b.at.localeCompare(a.at)).filter((n) => f === 'all' || n.cat === f);
   const unread = (n: Note) => new Date(n.at).getTime() > k.settings.readAt && !readIds.has(n.id);
@@ -635,7 +637,7 @@ export function NotificationsScreen() {
       <T bold>Preferences</T>
       <ListRow title="Notification settings" sub="Reminders, recipients and quiet hours" onPress={() => nav.push('features')} />
       <Btn label="Mark all as read" kind="ghost" onPress={() => k.setSettings({ readAt: Date.now() })} />
-      <T sub size={12} center>Reading an alert doesn't save a record or switch off future reminders.</T>
+      <T sub size={12} center>Reading an alert doesn’t save a record or switch off future reminders.</T>
     </Page>
   );
 }

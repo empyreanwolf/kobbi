@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
 import { useKobbi } from './store';
-import { nextDiaperAt, nextFeedAt, predict } from './reminders';
+import { activeSleep, ageDays, nextDiaperAt, nextFeedAt, predict } from './reminders';
 import { ReminderRule } from './types';
 
 if (Platform.OS !== 'web') {
@@ -25,21 +25,30 @@ async function cancelReminders() {
  * Routing: each rule names its recipient — the on-duty caregiver (default), everyone, or one person.
  */
 export function useReminderScheduler() {
-  const { family, events, members, me, settings } = useKobbi();
+  const { ready, user, family, events, members, me, settings } = useKobbi();
   const sig = [
-    family?.id, family?.baby_birth, JSON.stringify(family?.prefs ?? {}), me?.id, members.map((m) => `${m.id}:${m.on_duty}:${m.status}`).join(','),
+    ready, user?.id, family?.id, family?.baby_name, family?.baby_birth, JSON.stringify(family?.prefs ?? {}), me?.id, members.map((m) => `${m.id}:${m.on_duty}:${m.status}`).join(','),
     settings.remindersOn, settings.wakeToFeed,
-    events.find((e) => e.type === 'feed')?.id, events.find((e) => e.type === 'pump')?.id, events.find((e) => e.type === 'diaper')?.id,
-    events.find((e) => e.type === 'sleep')?.id, events.find((e) => e.type === 'sleep')?.ended_at,
+    ...['feed', 'diaper', 'sleep', 'pump'].map(type => {
+      const e = events.find(row => row.type === type);
+      return JSON.stringify([e?.id, e?.started_at, e?.ended_at, e?.ml, e?.subtype]);
+    }),
+    activeSleep(events)?.id,
+    JSON.stringify(events.filter(e => e.type === 'pump' && e.ml).slice(0,6).map(e => e.ml)),
   ].join('|');
 
   useEffect(() => {
-    if (Platform.OS === 'web' || !family) return;
+    if (Platform.OS === 'web' || !ready) return;
     chain = chain
       .then(async () => {
         await cancelReminders();
-        if (!settings.remindersOn || !me || me.status === 'pending') return;
-        const anyOnDuty = members.some((m) => m.on_duty);
+        if (!user) {
+          const all = await Notifications.getAllScheduledNotificationsAsync();
+          await Promise.all(all.filter(n => n.identifier.startsWith('kobbi-routine-')).map(n => Notifications.cancelScheduledNotificationAsync(n.identifier)));
+          return;
+        }
+        if (!family || !settings.remindersOn || me?.status !== 'active') return;
+        const anyOnDuty = members.some((m) => m.status === 'active' && m.on_duty);
         const forMe = (r?: ReminderRule) => {
           const who = r?.recipient ?? 'duty';
           if (who === 'all') return true;
@@ -55,9 +64,10 @@ export function useReminderScheduler() {
         const now = Date.now();
         const plan: { id: string; at: number | null; title: string; body: string }[] = [];
         const feed = nextFeedAt(family, events, settings.wakeToFeed);
-        const sleeping = events.find((e) => e.type === 'sleep' && !e.ended_at);
+        const sleeping = activeSleep(events);
+        const override = settings.wakeToFeed && ageDays(family.baby_birth, now) < 30;
         const feedRule = family.prefs?.feed;
-        if (forMe(feedRule) && !feed.off && !(sleeping && feedRule?.napDefer !== false && !settings.wakeToFeed && !feed.manual))
+        if (forMe(feedRule) && !feed.off && !(sleeping && feedRule?.napDefer !== false && !override && !feed.manual))
           plan.push({ id: 'feed', at: feed.at, title: `${family.baby_name} may be hungry soon 🍼`, body: 'Next milk feed is coming up.' });
         const dia = nextDiaperAt(family, events);
         if (forMe(family.prefs?.diaper) && !dia.off && !sleeping) plan.push({ id: 'diaper', at: dia.at, title: 'Diaper check 🧷', body: `Time to check ${family.baby_name}'s diaper.` });

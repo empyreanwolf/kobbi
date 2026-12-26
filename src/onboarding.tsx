@@ -496,7 +496,7 @@ function Waiting() {
       <Hero size={130} />
       <Card>
         <T bold>Waiting for {jp.from_label ?? 'the family admin'} to approve</T>
-        <T sub>You'll see the family as soon as your request is approved. Nothing about the baby is shown before then.</T>
+        <T sub>You’ll see the family as soon as your request is approved. Nothing about the baby is shown before then.</T>
         <T sub size={13}>Joining as {jp.member.label} · {jp.member.role === 'view' ? 'View only' : 'Caregiver'}</T>
       </Card>
       <Btn label="Check again" kind="soft" onPress={() => k.refresh()} />
@@ -516,7 +516,7 @@ export function SetupComplete() {
   }, []);
   return (
     <Page>
-      <T bold size={26}>You're all set</T>
+      <T bold size={26}>You’re all set</T>
       <Hero size={140} />
       <T bold>Your family space is ready.</T>
       <T sub>Ready for your first record?</T>
@@ -544,7 +544,7 @@ export function LinkEmail() {
   return (
     <Page>
       <T bold size={24}>Save your account</T>
-      <T sub>You're using Kobbi as a guest. Add your email so you can log in on another phone and join the Parent Village.</T>
+      <T sub>You’re using Kobbi as a guest. Add your email so you can log in on another phone and join the Parent Village.</T>
       <Field label="Email address" value={email} onChangeText={setEmail} keyboardType="email-address" autoCapitalize="none" placeholder="name@example.com" />
       <Btn label="Send code" disabled={!/^\S+@\S+\.\S+$/.test(email.trim())} onPress={async () => { if (await k.linkEmail(email)) setSent(true); }} />
       <T sub size={13}>Or keep your family and save the account with</T>

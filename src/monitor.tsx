@@ -23,6 +23,7 @@ export function useMonitors() {
   const load = async () => {
     if (!sb || !k.family) return setList([]);
     const r = await sb.from('monitors').select('*').eq('family_id', k.family.id).order('created_at');
+    if (r.error) { k.fail(r.error); setList([]); return; }
     setList((r.data ?? []) as Monitor[]);
   };
   useEffect(() => {
@@ -45,7 +46,7 @@ function useFrame(m: Monitor | undefined, every = 5000) {
     let alive = true;
     const get = async () => {
       const r = await sb!.storage.from('photos').createSignedUrl(framePath(m), 60);
-      if (alive && r.data?.signedUrl) setUrl(r.data.signedUrl);
+      if (alive) setUrl(r.data?.signedUrl ?? null);
     };
     get();
     const t = setInterval(get, every);
@@ -58,13 +59,13 @@ function useFrame(m: Monitor | undefined, every = 5000) {
 }
 
 export function MonitorPanel() {
-  useTick(5000);
+  const tick = useTick(5000);
   const k = useKobbi();
   const nav = useNav();
   const t = useTheme();
   const { list } = useMonitors();
   const m = list?.[0];
-  const url = useFrame(m);
+  const url = useFrame(k.isAdmin || k.me?.camera ? m : undefined);
   const [full, setFull] = useState(false);
   const allowed = k.isAdmin || k.me?.camera;
   if (!allowed) return <Card><T bold>No camera access</T><T sub>A family admin manages who can see the live view.</T></Card>;
@@ -81,7 +82,7 @@ export function MonitorPanel() {
       </>
     );
   const last = m.last_seen ? new Date(m.last_seen).getTime() : 0;
-  const live = Date.now() - last < STALE && !m.privacy;
+  const live = tick >= last - 5000 && tick - last < STALE && !m.privacy;
   const preview = (big?: boolean) => (
     <View style={{ height: big ? '100%' : 220, borderRadius: big ? 0 : 20, overflow: 'hidden', backgroundColor: '#111', alignItems: 'center', justifyContent: 'center' }}>
       {m.privacy ? <Text style={{ color: '#ddd', fontWeight: '700' }}>Paused for privacy</Text> : live && url ? <Image source={{ uri: url }} style={{ width: '100%', height: '100%' }} resizeMode="contain" /> : <Text style={{ color: '#ddd', fontWeight: '700' }}>No connection</Text>}
@@ -94,12 +95,13 @@ export function MonitorPanel() {
       <T sub>{m.privacy ? 'Streaming paused' : live ? `Camera connected · updated ${fmtClock(m.last_seen!)}` : `No connection · Last connected ${m.last_seen ? fmtWhen(m.last_seen) : 'never'}`}</T>
       <Row>
         <Btn small label="Full screen" kind="soft" style={{ flex: 1 }} disabled={!live} onPress={() => setFull(true)} />
-        <Btn small label={m.privacy ? 'Resume' : 'Privacy'} kind="soft" style={{ flex: 1 }} disabled={!k.canLog} onPress={async () => { await sb!.from('monitors').update({ privacy: !m.privacy }).eq('id', m.id); }} />
+        <Btn small label={m.privacy ? 'Resume' : 'Privacy'} kind="soft" style={{ flex: 1 }} disabled={!k.canLog} onPress={async () => { const r = await sb!.from('monitors').update({ privacy: !m.privacy, last_seen: null }).eq('id', m.id).select('id').single(); if (r.error) k.fail(r.error); }} />
         <Btn small label="Save moment" kind="soft" style={{ flex: 1 }} disabled={!live || !url || !k.canLog} onPress={async () => {
           const dest = `${m.family_id}/moment-${Date.now()}.jpg`;
           const r = await sb!.storage.from('photos').copy(framePath(m), dest);
           if (r.error) return k.fail(r.error);
-          await k.addEvent({ type: 'photo', started_at: new Date().toISOString(), note: 'Monitor moment', data: { photo: { path: dest }, monitor: true } });
+          const saved = await k.addEvent({ type: 'photo', started_at: new Date().toISOString(), note: 'Monitor moment', data: { photo: { path: dest }, monitor: true } });
+          if (!saved) return;
           k.say('Saved to the family gallery');
           autoBackup(k, { path: dest }, 'monitor', `monitor-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.jpg`);
         }} />
@@ -132,7 +134,7 @@ export function MonitorConnectScreen() {
       <Card>
         <T bold>Spare phone</T>
         <T sub>Prop an old phone near the cot, sign in to Kobbi on it with a family account that has camera access, and choose “Use this phone as the camera”. Keep it plugged in.</T>
-        <Btn testID="use-as-camera" label={busy ? 'Starting…' : 'Use this phone as the camera'} disabled={busy || !k.canLog} onPress={async () => {
+        <Btn testID="use-as-camera" label={busy ? 'Starting…' : 'Use this phone as the camera'} disabled={busy || !k.canLog || !sb || list === null || !(k.isAdmin || k.me?.camera)} onPress={async () => {
           setBusy(true);
           let m = list?.[0];
           if (!m) {
@@ -149,7 +151,7 @@ export function MonitorConnectScreen() {
         <Btn label="Watch from this phone" kind="ghost" onPress={() => nav.replace('sleep', { tab: 'monitor' })} />
       </Card>
       <ListRow title="Review camera permissions" sub="Only admins and members with camera access can watch" onPress={() => nav.push('family')} />
-      {!k.canLog ? <T sub>View-only members can't set up a camera.</T> : null}
+      {!sb ? <T sub>Camera sharing requires a connected family account.</T> : !k.canLog || !(k.isAdmin || k.me?.camera) ? <T sub>Camera setup requires logging and camera access.</T> : null}
     </Page>
   );
 }
@@ -167,19 +169,21 @@ export function MonitorCameraScreen() {
   const { list } = useMonitors();
   const m = list?.find((x) => x.id === nav.params?.id);
   const busy = useRef(false);
+  const allowed = !!sb && k.canLog && !!(k.isAdmin || k.me?.camera);
   useEffect(() => {
-    if (!ready || !m) return;
+    if (!ready || !m || !allowed || m.privacy) return;
+    let active = true;
     const tick = async () => {
-      if (busy.current || m.privacy) {
-        if (m.privacy) await sb!.from('monitors').update({ last_seen: new Date().toISOString() }).eq('id', m.id);
-        return;
-      }
+      if (!active || busy.current) return;
       busy.current = true;
       try {
         const p = await cam.current?.takePictureAsync({ quality: 0.3, shutterSound: false, skipProcessing: false });
-        if (p?.uri) {
+        if (active && p?.uri) {
           await uploadAt(framePath(m), p.uri);
-          await sb!.from('monitors').update({ last_seen: new Date().toISOString() }).eq('id', m.id);
+          if (!active) return;
+          const result = await sb!.from('monitors').update({ last_seen: new Date().toISOString() }).eq('id', m.id).eq('privacy', false).select('id').single();
+          if (!active) return;
+          if (result.error) throw result.error;
           setSent(new Date().toISOString());
           setErr(null);
         }
@@ -191,14 +195,15 @@ export function MonitorCameraScreen() {
     };
     tick();
     const t = setInterval(tick, 5000);
-    return () => clearInterval(t);
-  }, [ready, m?.id, m?.privacy]);
+    return () => { active = false; clearInterval(t); };
+  }, [allowed, ready, m?.id, m?.privacy]);
+  if (!allowed || !m) return <Page><Header title="Camera" onBack={nav.pop} /><T>{allowed && list === null ? 'Connecting…' : 'Camera access unavailable.'}</T></Page>;
   if (!perm) return null;
   if (!perm.granted)
     return (
       <Page>
         <Header title="Camera" onBack={nav.pop} />
-        <T>Kobbi needs the camera to share a still image of the cot with your family. Images stay in your family's private storage.</T>
+        <T>Kobbi needs the camera to share a still image of the cot with your family. Images stay in your family’s private storage.</T>
         <Btn label="Allow camera" onPress={ask} />
       </Page>
     );
@@ -238,7 +243,8 @@ export function DetectionScreen() {
       <Toggle title="No movement" sub="Unavailable on this device" value={false} onChange={() => {}} disabled />
       <T sub size={12}>No movement, out of view and an offline feed are different states. These preferences are not a medical assessment or a guarantee of safety.</T>
       <Btn label="Save preferences" disabled={!m || !k.canLog} onPress={async () => {
-        await sb!.from('monitors').update({ settings: { ...(m!.settings ?? {}), offlineAlert: offline } }).eq('id', m!.id);
+        const result = await sb!.from('monitors').update({ settings: { ...(m!.settings ?? {}), offlineAlert: offline } }).eq('id', m!.id).select('id').single();
+        if (result.error) return k.fail(result.error);
         k.say('Preferences saved');
         nav.pop();
       }} />

@@ -63,11 +63,11 @@ export function RestPanel() {
         <Btn label="Find support" kind="soft" style={{ flex: 1 }} onPress={() => nav.push('support')} />
       </Row>
       <ListRow title="My journal" sub="Only me · No family or community access" onPress={async () => { if (await unlock(k)) nav.push('journal'); }} />
-      <T sub size={12}>A mood is a personal observation. It can't diagnose anything and never sends an automatic message to your family.</T>
+      <T sub size={12}>A mood is a personal observation. It can’t diagnose anything and never sends an automatic message to your family.</T>
       <Sheet visible={edit} title="Edit total" onClose={() => setEdit(false)}>
         <Field label="Hours of rest last night" keyboardType="decimal-pad" value={val} onChangeText={setVal} placeholder="e.g. 5.5" />
-        <Btn label="Save" disabled={!(Number(val) >= 0 && Number(val) <= 16)} onPress={async () => { await rest.upsert({ hours: Number(val) }, localDay()); setEdit(false); }} />
-        {override !== undefined ? <Link label="Use the estimate instead" onPress={async () => { await rest.remove(rest.today!.id); setEdit(false); }} /> : null}
+        <Btn label="Save" disabled={!val.trim() || !(Number(val) >= 0 && Number(val) <= 16)} onPress={async () => { if (!await rest.upsert({ hours: Number(val) }, localDay())) return; setEdit(false); }} />
+        {override !== undefined ? <Link label="Use the estimate instead" onPress={async () => { if (!await rest.remove(rest.today!.id)) return; setEdit(false); }} /> : null}
       </Sheet>
     </>
   );
@@ -103,12 +103,12 @@ export function JournalScreen() {
         <Field multiline placeholder="What felt difficult? What helped?" value={text} onChangeText={setText} />
         <Row>
           <Btn label="Delete note" kind="ghost" style={{ flex: 1 }} disabled={!row?.data?.note} onPress={() => setDel(true)} />
-          <Btn label="Save note" style={{ flex: 1 }} onPress={async () => { await mood.upsert({ note: text.trim() }, null, row!.id); setOpen(null); }} />
+          <Btn label="Save note" style={{ flex: 1 }} onPress={async () => { if (!await mood.upsert({ note: text.trim() }, null, row!.id)) return; setOpen(null); }} />
         </Row>
         <Btn label="Ask someone for help" kind="soft" onPress={() => { setOpen(null); nav.push('support'); }} />
         <T sub size={12} center>Asking for help starts a separate message — your journal text is never included.</T>
       </Sheet>
-      <Confirm visible={del} title="Delete this note?" body="The note is removed permanently. Your mood for that day stays." yes="Delete note" danger onNo={() => setDel(false)} onYes={async () => { await mood.upsert({ note: '' }, null, row!.id); setDel(false); setOpen(null); }} />
+      <Confirm visible={del} title="Delete this note?" body="The note is removed permanently. Your mood for that day stays." yes="Delete note" danger onNo={() => setDel(false)} onYes={async () => { if (!await mood.upsert({ note: '' }, null, row!.id)) return; setDel(false); setOpen(null); }} />
     </Page>
   );
 }
@@ -126,7 +126,7 @@ export function SupportScreen() {
   return (
     <Page>
       <Header title="Choose support" onBack={nav.pop} />
-      <T sub>Choose someone only if it feels safe. Choosing isn't sending — you'll see the exact message first.</T>
+      <T sub>Choose someone only if it feels safe. Choosing isn’t sending — you’ll see the exact message first.</T>
       {others.map((m) => <ListRow key={m.id} title={m.label} sub="Send a separate request" onPress={() => compose(m.label)} />)}
       <ListRow title="Choose another trusted person" sub="Friend, family, anyone" onPress={() => compose('there')} />
       <T bold>Professional support</T>
@@ -189,7 +189,7 @@ export function RoutineScreen() {
     <Page>
       <Header title="My routine" onBack={nav.pop} sub={<T sub>Personal · Only this account sees the routine</T>} />
       {r.rows.map((x) => (
-        <Toggle key={x.id} title={`${x.data.label}`} sub={`${pretty(x.data.time)} · reminder ${x.data.on ? 'on' : 'off'}`} value={!!x.data.on} onChange={async (on) => { await r.upsert({ on }, null, x.id); await scheduleRoutine(x.id, x.data.label, x.data.time, on); }} />
+        <Toggle key={x.id} title={`${x.data.label}`} sub={`${pretty(x.data.time)} · reminder ${x.data.on ? 'on' : 'off'}`} value={!!x.data.on} onChange={async (on) => { if (!await r.upsert({ on }, null, x.id)) return; await scheduleRoutine(x.id, x.data.label, x.data.time, on); }} />
       ))}
       {!r.rows.length ? <Empty text="e.g. Drink water at 10:00 am" /> : null}
       <Card>
@@ -197,13 +197,14 @@ export function RoutineScreen() {
         <ListRow title="Reminder time" sub={time.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).toLowerCase()} onPress={() => setPick(true)} />
         <Btn label="Save routine" disabled={!label.trim()} onPress={async () => {
           const row = await r.upsert({ label: label.trim(), time: hhmm(time), on: true });
-          if (row) await scheduleRoutine(row.id, label.trim(), hhmm(time), true);
+          if (!row) return;
+          await scheduleRoutine(row.id, label.trim(), hhmm(time), true);
           setLabel('');
         }} />
       </Card>
-      {r.rows.length ? <T sub size={12}>Turn a reminder off with its switch. Reminders don't add anything to baby records.</T> : null}
+      {r.rows.length ? <T sub size={12}>Turn a reminder off with its switch. Reminders don’t add anything to baby records.</T> : null}
       {Platform.OS === 'web' ? <T sub size={12}>Phone reminders work in the app on iPhone and Android.</T> : null}
-      {r.rows.map((x) => <Link key={'d' + x.id} label={`Delete “${x.data.label}”`} onPress={async () => { await scheduleRoutine(x.id, '', '00:00', false); await r.remove(x.id); }} />)}
+      {r.rows.map((x) => <Link key={'d' + x.id} label={`Delete “${x.data.label}”`} onPress={async () => { if (await r.remove(x.id)) await scheduleRoutine(x.id, '', '00:00', false); }} />)}
       <DateTimeSheet visible={pick} value={time} allowFuture title="Reminder time" onClose={() => setPick(false)} onPick={setTime} />
     </Page>
   );

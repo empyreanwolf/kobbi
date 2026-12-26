@@ -153,7 +153,7 @@ export function DecorateScreen() {
       </Row>
       <Confirm visible={confirm} title={`Place the ${sel.name.toLowerCase()}?`} body={`Uses ${sel.cost} bricks. It appears in everyone's nursery.`} yes="Place it" onNo={() => setConfirm(false)} onYes={async () => {
         setConfirm(false);
-        await k.addEvent({ type: 'quest', subtype: `decor:${sel.key}`, started_at: new Date().toISOString(), data: { cost: sel.cost } });
+        if (!await k.addEvent({ type: 'quest', subtype: `decor:${sel.key}`, started_at: new Date().toISOString(), data: { cost: sel.cost } })) return;
         k.say(`${sel.icon} placed in the nursery`);
       }} />
     </Page>
@@ -194,7 +194,7 @@ export function ShopScreen() {
         <T sub size={12} center>Not available yet.</T>
       </Sheet>
       <Sheet visible={video} title="Optional video" onClose={() => setVideo(false)}>
-        <T>Rewarded videos aren't switched on yet. When they are, a video only ever starts after you tap Play.</T>
+        <T>Rewarded videos aren’t switched on yet. When they are, a video only ever starts after you tap Play.</T>
         <Btn label="Back to Quests" onPress={() => { setVideo(false); nav.pop(); }} />
       </Sheet>
     </Page>

@@ -1,3 +1,4 @@
+import { sleptOn } from './calendar';
 import React, { useMemo, useState } from 'react';
 import { Pressable, View } from 'react-native';
 import { useKobbi } from './store';
@@ -13,7 +14,7 @@ import { Ev } from './types';
 
 const careOnly = (evs: Ev[]) => evs.filter((e) => CARE_TYPES.has(e.type));
 /** Records for a day, including a sleep that started the evening before and ended on this day. */
-const recordsOn = (evs: Ev[], d: Date) => careOnly(evs).filter((e) => onDay(e.started_at, d) || (e.type === 'sleep' && !!e.ended_at && onDay(e.ended_at, d)));
+const recordsOn = (evs: Ev[], d: Date) => careOnly(evs).filter((e) => e.type === 'sleep' ? sleptOn(e, d) : onDay(e.started_at, d));
 
 function RecordRow({ e }: { e: Ev }) {
   const k = useKobbi();
@@ -235,7 +236,7 @@ export function EditRecordScreen() {
     if (e.type === 'temp') p.data = { ...e.data, c: Number(c) };
     if (e.type === 'feed' && e.subtype === 'combo' && amount && ml !== e.ml) p.data = { ...e.data, breast_ml: undefined, formula_ml: undefined, split: 'total' };
     if (e.ended_at && e.type !== 'sleep') p.ended_at = new Date(new Date(e.ended_at).getTime() + (when.getTime() - new Date(e.started_at).getTime())).toISOString();
-    await k.updateEvent(e.id, p);
+    if (!await k.updateEvent(e.id, p)) return;
     k.say('Changes saved');
     nav.pop();
   };
@@ -320,7 +321,7 @@ export function StashScreen() {
         <ListRow title="Stored at" sub={fmtWhen(when)} onPress={() => setTime(true)} />
         <Btn label="Add batch" disabled={!ml} onPress={async () => {
           const n = k.events.filter((e) => e.type === 'stash').length + 1;
-          await k.addEvent({ type: 'stash', ml, started_at: when.toISOString(), data: { loc, state: loc === 'freezer' ? 'frozen' : 'fresh', label: `Batch ${String(n).padStart(2, '0')}`, storedAt: when.toISOString(), used: [], history: [{ at: new Date().toISOString(), what: `Added ${ml} mL to the ${loc}`, by: k.meId }] } });
+          if (!await k.addEvent({ type: 'stash', ml, started_at: when.toISOString(), data: { loc, state: loc === 'freezer' ? 'frozen' : 'fresh', label: `Batch ${String(n).padStart(2, '0')}`, storedAt: when.toISOString(), used: [], history: [{ at: new Date().toISOString(), what: `Added ${ml} mL to the ${loc}`, by: k.meId }] } })) return;
           setAdd(false);
         }} />
         <DateTimeSheet visible={time} value={when} onClose={() => setTime(false)} onPick={setWhen} />
@@ -332,7 +333,7 @@ export function StashScreen() {
       </Sheet>
       <Sheet visible={rules} title="Storage guidance" sub={STORAGE_SOURCE} onClose={() => setRules(false)}>
         {STORAGE_SHEET.map(([a, b]) => <ListRow key={a} title={a} sub={b} />)}
-        <T sub size={12}>For healthy full-term babies. Follow your own doctor's advice if it differs.</T>
+        <T sub size={12}>For healthy full-term babies. Follow your own doctor’s advice if it differs.</T>
       </Sheet>
     </Page>
   );
@@ -372,7 +373,7 @@ export function BatchScreen() {
           <Btn small label="Discard" kind="ghost" style={{ flex: 1 }} onPress={() => setDisc(true)} />
         </Row>
       ) : null}
-      <T sub size={12}>Using or discarding stored milk doesn't add to the baby's intake. Log a feed separately (you can link this batch there).</T>
+      <T sub size={12}>Using or discarding stored milk doesn’t add to the baby’s intake. Log a feed separately (you can link this batch there).</T>
       <Btn label="Log a feed with this milk" kind="ghost" onPress={() => nav.push('bottle')} />
       <Link label="View transfer history" onPress={() => setHist(true)} />
       <Sheet visible={part} title="Use part" onClose={() => setPart(false)}>
@@ -416,7 +417,7 @@ function BabySleep() {
   const today = new Date();
   const tot = dayTotals(k.events, today);
   const lastWoke = sleeps.find((e) => e.ended_at);
-  const todays = sleeps.filter((e) => onDay(e.started_at, today) || (e.ended_at && onDay(e.ended_at, today)));
+  const todays = sleeps.filter((e) => sleptOn(e, today));
   const weekStart = (d: Date) => {
     const x = new Date(d.getFullYear(), d.getMonth(), d.getDate());
     x.setDate(x.getDate() - ((x.getDay() + 6) % 7));
@@ -424,7 +425,7 @@ function BabySleep() {
   };
   const weekDays = (start: Date) => Array.from({ length: 7 }, (_, i) => new Date(start.getTime() + i * DAY + 12 * 3600_000)).filter((d) => d <= new Date());
   const ws = weekOf ?? weekStart(today);
-  const recorded = (d: Date) => sleeps.some((e) => onDay(e.started_at, d) || (e.ended_at && onDay(e.ended_at, d)));
+  const recorded = (d: Date) => sleeps.some((e) => sleptOn(e, d));
   const weeks = useMemo(() => {
     const out: { start: Date; avg: number; days: number }[] = [];
     for (let w = 0; w < 8; w++) {
@@ -444,7 +445,7 @@ function BabySleep() {
             <Stat label="Total sleep" value={fmtMin(tot.sleepMs)} />
             <Stat label={running ? 'Asleep since' : 'Last woke'} value={running ? fmtClock(running.started_at) : lastWoke ? fmtClock(lastWoke.ended_at!) : '—'} />
           </Row>
-          <T bold>Today's sleep</T>
+          <T bold>Today’s sleep</T>
           {todays.length ? todays.map((e) => {
             const d = describe(e);
             return <ListRow key={e.id} icon={d.icon} title={d.title} sub={`${d.detail} · ${memberName(k.members, e.member_id)}`} onPress={k.canLog && e.ended_at ? () => setEdit(e) : running?.id === e.id && k.canLog ? () => setSheet('wake') : undefined} />;
