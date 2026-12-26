@@ -29,6 +29,178 @@ input[type=range]{flex:1;min-width:0;padding:0;border:0;background:none;accent-c
 <script>
 'use strict';
 const $=id=>document.getElementById(id),cv=$('c'),mk=(w,h)=>{const a=document.createElement('canvas');a.width=Math.max(1,Math.round(w));a.height=Math.max(1,Math.round(h));return a};
+// Kobbi sticker catalogue. IDs are stable: never reorder a released pack.
+const stampPacks=[["Furry friends",["dog face","cat face","mouse face","hamster face","rabbit face","fox face","bear face","panda face","koala","tiger face","lion face","cow face","pig face","frog face","monkey face","see-no-evil monkey","hear-no-evil monkey","speak-no-evil monkey","monkey","gorilla","orangutan","poodle","dog","cat","tiger","leopard","horse","unicorn face","zebra face","deer","boar","horse face","sheep","ram","goat","pig","cow","ox","water buffalo","rhinoceros","elephant","hippopotamus","giraffe face","dromedary camel","bactrian camel","llama","kangaroo","sloth","hedgehog","chipmunk"]],["Birds & ocean",["hatching chick","baby chick","front-facing baby chick","chicken","penguin","bird","spouting whale","whale","dolphin","seal","fish","tropical fish","blowfish","shark","octopus","squid","shrimp","lobster","crab","spiral shell","snail","butterfly","bug","honeybee","lady beetle","ant","beetle","cricket","spider","turtle","snake","lizard","sauropod","t-rex","crocodile","parrot","swan","duck","owl","peacock","flamingo","rooster","turkey","bat","eagle","dodo","otter","beaver","skunk","dragon"]],["Garden & sky",["cherry blossom","rose","tulip","hibiscus","sunflower","blossom","wilted flower","bouquet","seedling","evergreen tree","deciduous tree","palm tree","cactus","ear of rice","herb","shamrock","four leaf clover","maple leaf","fallen leaf","leaf fluttering in wind","mushroom","earth globe europe-africa","first quarter moon with face","last quarter moon with face","crescent moon","new moon with face","full moon with face","sun with face","black sun with rays","white medium star","glowing star","sparkles","dizzy symbol","high voltage sign","fire","rainbow","cloud","snowman without snow","snowflake","umbrella with rain drops","water wave","droplet","ringed planet","full moon symbol","new moon symbol","white sun with small cloud","white sun behind cloud with rain","cloud with snow","cloud with tornado","comet"]],["Fruit & veggies",["red apple","green apple","tangerine","lemon","banana","watermelon","grapes","strawberry","blueberries","melon","cherries","peach","mango","pineapple","coconut","kiwifruit","tomato","aubergine","avocado","broccoli","leafy green","cucumber","hot pepper","bell pepper","ear of maize","carrot","olive","garlic","onion","potato","roasted sweet potato","chestnut","peanuts","bread","croissant","baguette bread","pretzel","bagel","pancakes","waffle","cheese wedge","egg","cooking","butter","green salad","stuffed flatbread","sandwich","bowl with spoon","glass of milk","baby bottle"]],["Yummy treats",["lollipop","candy","chocolate bar","popcorn","doughnut","cookie","cupcake","birthday cake","shortcake","pie","soft ice cream","ice cream","shaved ice","custard","honey pot","dango","oden","sushi","rice ball","cooked rice","rice cracker","fish cake with swirl design","moon cake","fortune cookie","dumpling","fried shrimp","bento box","curry and rice","steaming bowl","spaghetti","slice of pizza","hamburger","french fries","hot dog","taco","burrito","shallow pan of food","pot of food","takeout box","cup with straw","beverage box","bubble tea","hot beverage","teapot","teacup without handle","fork and knife","spoon","chopsticks","fork and knife with plate","ice cube"]],["Hearts & hugs",["heavy black heart","orange heart","yellow heart","green heart","blue heart","purple heart","black heart","white heart","brown heart","broken heart","heavy heart exclamation mark ornament","two hearts","revolving hearts","beating heart","growing heart","sparkling heart","heart with arrow","heart with ribbon","heart decoration","love letter","kiss mark","ring","gem stone","ribbon","hugging face","smiling face with smiling eyes and three hearts","smiling face with heart-shaped eyes","face throwing a kiss","smiling cat face with heart-shaped eyes","kissing cat face with closed eyes","smiling face with halo","baby","baby angel","footprints","people hugging","handshake","clapping hands sign","person raising both hands in celebration","palms up together","person with folded hands","thumbs up sign","victory hand","i love you hand sign","waving hand sign","ok hand sign","hand with index and middle fingers crossed","flexed biceps","raised hand with fingers splayed","raised hand","call me hand"]],["Smiley faces",["grinning face","smiling face with open mouth","smiling face with open mouth and smiling eyes","grinning face with smiling eyes","smiling face with open mouth and tightly-closed eyes","smiling face with open mouth and cold sweat","face with tears of joy","rolling on the floor laughing","smiling face with smiling eyes","relieved face","winking face","face savouring delicious food","face with stuck-out tongue","face with stuck-out tongue and winking eye","grinning face with one large and one small eye","face with stuck-out tongue and tightly-closed eyes","money-mouth face","smiling face with smiling eyes and hand covering mouth","face with finger covering closed lips","thinking face","face with one eyebrow raised","neutral face","expressionless face","face without mouth","smirking face","face with rolling eyes","grimacing face","lying face","flushed face","face with pleading eyes","sleeping face","sleepy face","drooling face","yawning face","face with medical mask","face with thermometer","face with party horn and party hat","grinning face with star eyes","smiling face with sunglasses","nerd face","face with monocle","face with open mouth","astonished face","loudly crying face","crying face","face with look of triumph","pouting face","face with cowboy hat","grinning cat face with smiling eyes","cat face with tears of joy"]],["Party & play",["balloon","party popper","confetti ball","wrapped present","christmas tree","red gift envelope","diya lamp","jack-o-lantern","fireworks","firework sparkler","wind chime","carp streamer","japanese dolls","moon viewing ceremony","pine decoration","izakaya lantern","carousel horse","teddy bear","nesting dolls","jigsaw puzzle piece","yo-yo","kite","direct hit","video game","game die","artist palette","lower left paintbrush","lower left crayon","musical keyboard","guitar","violin","drum with drumsticks","trumpet","saxophone","microphone","musical note","multiple musical notes","headphone","musical score","soccer ball","basketball and hoop","american football","baseball","tennis racquet and ball","volleyball","trophy","first place medal","sports medal","second place medal","third place medal"]],["Out & about",["rocket","automobile","taxi","recreational vehicle","bus","trolleybus","racing car","police car","ambulance","fire engine","delivery truck","tractor","scooter","bicycle","motor scooter","racing motorcycle","auto rickshaw","steam locomotive","train","high-speed train","monorail","helicopter","airplane","flying saucer","canoe","sailboat","anchor","ship","passenger ship","motor boat","speedboat","ferris wheel","roller coaster","house with garden","european castle","tent","mount fuji","beach with umbrella","desert island","sunrise","sunrise over mountains","sunset over buildings","night with stars","bridge at night","tokyo tower","statue of liberty","moyai","volcano","railway track","vertical traffic light"]],["Baby things",["crown","top hat","billed cap","womans hat","graduation cap","eyeglasses","dark sunglasses","scarf","gloves","coat","socks","t-shirt","jeans","dress","womans clothes","kimono","flat shoe","athletic shoe","mans shoe","high-heeled shoe","womans boots","handbag","school satchel","luggage","lipstick","bathtub","bar of soap","sponge","toothbrush","lotion bottle","mirror","bed","couch and lamp","bellhop bell","mantelpiece clock","alarm clock","camera","camera with flash","clapper board","television","black telephone","electric light bulb","books","open book","pencil","pushpin","tear-off calendar","envelope","key","shopping bags"]],["Baby firsts",["First smile","First laugh","First tooth","First steps","First word","First crawl","First roll","First wave","First clap","First hug","First kiss","First bath","First swim","First spoon","First bite","First puree","First snack","First cup","First shoes","First haircut","First trip","First flight","First train","First beach","First park","First zoo","First snow","First rain","First book","First toy","First dance","First song","First giggle","First taste","First outing","First playdate","First picnic","First birthday","First cake","First swing","First time home","First cuddle","First picture","First drawing","First day out","First holiday","First school day","First high five","I can sit","I can stand"]],["Family love",["Mama","Papa","Mummy","Daddy","Grandma","Grandpa","Nana","Pop Pop","Ah Ma","Ah Gong","Auntie","Uncle","Big sister","Big brother","Little sister","Little brother","Best cousins","Twins","Triplets","Our family","Mama & me","Papa & me","Daddy’s girl","Mummy’s boy","Just like Mum","Just like Dad","Love you","My sunshine","My whole world","Our rainbow","Our miracle","Precious one","Our little star","Family day","Home sweet home","Best friends","Together","Big hugs","Tiny kisses","With love","Love forever","Our joy","Baby love","My heart","So loved","You & me","Proud parents","Our first baby","New sibling","Hello grandma"]],["Daily life",["Milk time","Nap time","Bath time","Tummy time","Play time","Bedtime","Story time","Snack time","Dinner time","Breakfast","Lunch break","Sweet dreams","Fast asleep","Wide awake","Good morning","Good night","Dream feed","All clean","Fresh nappy","Baby spa","Splash splash","Cuddle time","On the go","Day out","Park day","At the beach","Pool day","In the garden","Road trip","Off to school","Weekend fun","Sunday best","Cosy day","Lazy morning","Rainy day","Sunny day","Little reader","Music time","Messy eater","More please","All done","Yummy","Self feeding","Teething","Fresh haircut","New outfit","New shoes","Little helper","Family dinner","Movie night"]],["Celebrations",["Happy birthday","Cake smash","Make a wish","Party time","Birthday boy","Birthday girl","One today","Two today","Three today","Four today","Five today","Half birthday","Full month","100 days","Baby shower","Welcome home","Hello world","Born today","Naming day","Family reunion","Happy New Year","Lunar New Year","Gong Xi Fa Cai","Mid Autumn","Lantern night","Dragon Boat","Happy Diwali","Happy Holi","Selamat Hari Raya","Eid Mubarak","Ramadan","Merry Christmas","Happy Easter","Halloween","Valentine","Mother’s Day","Father’s Day","Children’s Day","Grandparents Day","Happy Hanukkah","Happy Tết","Songkran","Doljabi","Shichi Go San","Thanksgiving","National Day","Wedding day","Our anniversary","Big day","Congratulations"]],["Little moods",["Little boss","Cutie pie","Tiny dancer","Baby bear","Sweet pea","Little bean","Milk monster","Sleepy head","Happy cheeks","Chubby cheeks","Cheeky monkey","Little angel","Little prince","Little princess","Super baby","Wild child","Little explorer","Drama queen","Heart thief","Smiley face","Baby shark","Little bunny","Tiny toes","Button nose","Baby rolls","Squishy","Too cute","So tiny","Big dreams","Little giggles","Tiny human","Cuddle bug","Little legend","Sweetheart","Curious eyes","Just chilling","Feeling fancy","Camera ready","Silly goose","Mini me","Grumpy pants","Peekaboo","Dream big","Little champ","Look at me","Feeling sleepy","Happy baby","So brave","Little foodie","Pout patrol"]],["Comic sounds",["WOW!","YAY!","OOH!","AWW!","GIGGLE","HA HA","SHHH","ZZZ","POP!","BAM!","WHOA!","MUAH","VROOM","BOOP","SQUEAK","SPLASH!","TA DA!","YUM!","NOM NOM","UH OH","OOPS!","BRAVO!","COOL!","OH NO!","YES!","NOPE","HMM","AGOO","GO GO!","WHEE!","HURRAY!","SNAP!","CLICK!","DING!","TOOT!","HIP HIP!","MWAH!","BOO!","PSST","ROAR!","MEOW","WOOF","QUACK","CHIRP","DADA","BABA","COO","ACHOO!","HICCUP","BURP!"]],["Baby days",["1 day","2 days","3 days","4 days","5 days","6 days","7 days","8 days","9 days","10 days","11 days","12 days","13 days","14 days","15 days","16 days","17 days","18 days","19 days","20 days","21 days","22 days","23 days","24 days","25 days","26 days","27 days","28 days","29 days","30 days","40 days","50 days","60 days","70 days","80 days","90 days","99 days","101 days","120 days","150 days","180 days","200 days","250 days","300 days","365 days","400 days","500 days","600 days","700 days","1000 days"]],["Weeks",["1 week","2 weeks","3 weeks","4 weeks","5 weeks","6 weeks","7 weeks","8 weeks","9 weeks","10 weeks","11 weeks","12 weeks","13 weeks","14 weeks","15 weeks","16 weeks","17 weeks","18 weeks","19 weeks","20 weeks","21 weeks","22 weeks","23 weeks","24 weeks","25 weeks","26 weeks","27 weeks","28 weeks","29 weeks","30 weeks","31 weeks","32 weeks","33 weeks","34 weeks","35 weeks","36 weeks","37 weeks","38 weeks","39 weeks","40 weeks","41 weeks","42 weeks","43 weeks","44 weeks","45 weeks","46 weeks","47 weeks","48 weeks","49 weeks","50 weeks","51 weeks","52 weeks"]],["Months",["1 month","2 months","3 months","4 months","5 months","6 months","7 months","8 months","9 months","10 months","11 months","12 months","13 months","14 months","15 months","16 months","17 months","18 months","19 months","20 months","21 months","22 months","23 months","24 months","25 months","26 months","27 months","28 months","29 months","30 months","31 months","32 months","33 months","34 months","35 months","36 months","37 months","38 months","39 months","40 months","41 months","42 months","43 months","44 months","45 months","46 months","47 months","48 months"]],["ABC & numbers",["A","B","C","D","E","F","G","H","I","J","K","L","M","N","O","P","Q","R","S","T","U","V","W","X","Y","Z","0","1","2","3","4","5","6","7","8","9","No. 1","No. 2","No. 3","No. 4","No. 5","No. 6","No. 7","No. 8","No. 9","No. 10","No. 11","No. 12","#","&"]]];
+const stamps=stampPacks.flatMap(([group,list],pack)=>list.map((label,index)=>({group,label,pack,index})));
+function paintStamp(c,id,bitmap){
+ const {pack,index,label}=stamps[id];
+ c.save();c.lineJoin='round';c.lineCap='round';
+ if(pack<10){
+  c.drawImage(bitmap,index%10*140,Math.floor(index/10)*140,140,140,-100,-100,200,200);c.restore();return
+ }
+ const [ink,fill]=[['#7d3544','#ffd5cb'],['#185351','#baeee4'],['#774312','#ffdb85'],['#37386e','#d4d6ff'],['#743456','#ffd1ea'],['#335670','#c9eafa'],['#385439','#d4e8b6'],['#90372e','#ffc5a8']][(index+pack*3)%8];
+ const oval=(x,y,r,f)=>{c.beginPath();c.arc(x,y,r,0,7);c.fillStyle=f;c.fill()};
+ function shape(r,f){
+  c.beginPath();for(let i=0;i<160;i++){
+   const t=i*Math.PI/80,h=pack===15?(i%8<4?1:.87):1+.052*Math.cos((pack===10?10:14)*t);
+   c.lineTo(r*h*Math.cos(t),r*h*Math.sin(t))
+  }c.closePath();c.fillStyle=f;c.fill()
+ }
+ function pill(w,h,r,f){c.fillStyle=f;c.beginPath();if(c.roundRect)c.roundRect(-w/2,-h/2,w,h,r);else c.rect(-w/2,-h/2,w,h);c.fill()}
+ function text(v,y,size,width,color=ink){
+  c.fillStyle=color;c.textAlign='center';c.textBaseline='middle';c.font=(pack===11?'italic bold ':'bold ')+size+'px '+([10,11,14,16,19].includes(pack)?'Georgia,serif':'"DejaVu Sans",sans-serif');c.fillText(v,0,y,width)
+ }
+ const white='#fffdf8';
+ if(pack===19){
+  pill(172,176,33,white);pill(158,162,28,ink);pill(149,153,24,fill);pill(128,132,18,white);
+  text(label,5,label.length===1?112:48,113)
+ }else if(pack>=16){
+  if(pack===16){shape(90,white);shape(83,fill)}
+  if(pack===17){pill(168,182,67,white);pill(155,169,64,fill)}
+  if(pack===18){oval(0,0,94,white);oval(0,0,87,ink);oval(0,0,83,fill);for(let j=0;j<20;j++)oval(74*Math.cos(j*.314),74*Math.sin(j*.314),2,ink)}
+  const [value,unit]=label.split(' ');text(value,-13,79,121);text(unit.toUpperCase(),39,22,106)
+ }else{
+  if(pack===11){c.beginPath();c.moveTo(0,83);c.bezierCurveTo(-205,-47,-48,-115,0,-56);c.bezierCurveTo(48,-115,205,-47,0,83);c.closePath();c.lineWidth=13;c.strokeStyle=white;c.stroke();c.fillStyle=fill;c.fill()}
+  else if(pack===12||pack===13){pill(198,134,pack===12?64:17,white);pill(186,122,pack===12?60:12,ink);pill(179,115,pack===12?56:10,fill)}
+  else if(pack===14){for(let j=0;j<8;j++){let x=56*Math.cos(j*.785),y=52*Math.sin(j*.785);oval(x,y,40,white);oval(x,y,34,fill)}oval(0,0,68,fill)}
+  else{shape(90,white);shape(82,fill)}
+  let parts=label.split(' '),split=parts.length>1?Math.ceil(parts.length/2):0;
+  if(parts.length===3&&parts[0].length>parts[2].length)split=1;
+  const width=pack===11?128:pack===12||pack===13?150:137;
+  if(split){text(parts.slice(0,split).join(' '),-19,35,width);text(parts.slice(split).join(' '),17,36,pack===11?100:width)}
+  else{text(label,0,pack===15?47:38,width)}
+  if(pack!==11)for(let y of [-1,1])text(pack===15?'✦':'•   •   •',y*(pack===12||pack===13?44:54),14,80)
+ }
+ c.restore()
+}
+function stickerKit(canvas,base,data,layer,before,update,offline=false){
+ const bitmaps=new Map(),pending=new Map(),key='kobbi.stickers.v1';
+ let favourites=[],recent=[],section=10,offset=0,query='',active=null,drag=null;
+ try{const prefs=JSON.parse(localStorage.getItem(key));favourites=prefs.favourites.filter(i=>stamps[i]);recent=prefs.recent.filter(i=>stamps[i])}catch{}
+ function persist(){try{localStorage.setItem(key,JSON.stringify({favourites,recent}))}catch{}}
+ function load(pack){
+  if(pack>=10)return Promise.resolve();
+  if(bitmaps.has(pack))return Promise.resolve(bitmaps.get(pack));
+  if(!pending.has(pack)){
+   const task=new Promise((resolve,reject)=>{
+    const im=new Image();if(!data&&/^https?:/.test(base))im.crossOrigin='anonymous';
+    im.onload=()=>{bitmaps.set(pack,im);resolve(im)};im.onerror=reject;
+    im.src=data?data[pack]:base+'studio/stickers/pack-'+pack+'.webp'
+   }).finally(()=>pending.delete(pack));pending.set(pack,task)
+  }
+  return pending.get(pack)
+ }
+ function ready(){return layer().every(it=>stamps[it.id]&&(stamps[it.id].pack>=10||bitmaps.has(stamps[it.id].pack)))}
+ async function restore(){await Promise.all(layer().map(it=>load(stamps[it.id].pack)));update()}
+ function paint(c){
+  const {width:w,height:h}=c.canvas;
+  for(const item of layer()){
+   const stamp=stamps[item.id];if(!stamp||stamp.pack<10&&!bitmaps.has(stamp.pack))continue;
+   c.save();c.setTransform(1,0,0,1,0,0);c.translate(w*item.x,h*item.y);c.rotate(item.r);c.scale(item.s*w/200,item.s*w/200);
+   paintStamp(c,item.id,bitmaps.get(stamp.pack));c.restore()
+  }
+ }
+ const host=document.createElement('div');document.body.append(host);
+ const root=host.attachShadow({mode:'open'});
+ root.innerHTML=`<style>
+ *{box-sizing:border-box}button,input,select{font:inherit;color:#49312e;border:1px solid #eaded4;background:white;border-radius:12px;min-width:0;padding:9px}
+ button,select{cursor:pointer}button:active{background:#fee3ca}
+ .wrap{position:fixed;inset:0;background:#392a2966;display:flex;align-items:end;justify-content:center;z-index:22000}
+ .sheet,.bar{background:#fffaf5;color:#49312e;font:14px system-ui,sans-serif;width:min(100%,660px);padding:13px 12px max(12px,env(safe-area-inset-bottom));border-radius:22px 22px 0 0;box-shadow:0 -3px 22px #372b2525}
+ .sheet{display:flex;flex-direction:column;gap:9px;height:min(86%,760px)}
+ .bar{position:fixed;bottom:0;left:50%;transform:translateX(-50%);z-index:21000}
+ .row{display:flex;gap:6px;align-items:center}.row>*{flex:1}.row button{flex:0 0 auto}.bar .row{margin:5px 0}.row input[type=range]{padding:0;accent-color:#a04a64;min-height:30px}
+ .main{color:white;background:#815265;border-color:#815265}strong{font: bold 21px Georgia,serif}
+ #grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(99px,1fr));align-content:start;gap:7px;overflow:auto;flex:1}
+ article{position:relative}article button:first-child{display:block;width:100%;padding:6px 4px 8px;min-height:112px;height:100%;font-size:12px;overflow-wrap:anywhere;text-transform:capitalize}
+ canvas{display:block;margin:7px auto 3px;width:78px;height:78px;filter:drop-shadow(0 2px 3px #40240922)}
+ .heart{position:absolute;right:1px;top:1px;font-size:22px;line-height:30px;width:34px;padding:0;background:#ffffffdc;color:#9d3656;border:none}
+ [hidden]{display:none!important}small{display:block;font-size:12px;font-weight:600;text-align:center}
+ </style>
+ <div class="wrap" hidden><section class="sheet" role="dialog" aria-label="Choose stickers">
+ <div class="row"><strong>1,000 stickers</strong><button id="close">Close</button></div>
+ <input id="search" type="search" placeholder="Search all stickers or enter a number" aria-label="Search stickers">
+ <select id="pack" aria-label="Sticker category"></select>
+ <div class="row"><button id="fav">♥ Favourites</button><button id="used">Recent</button><button id="all">All</button></div>
+ <div id="grid"></div><div class="row"><button id="prev">‹ Back</button><small id="count"></small><button id="next">Next ›</button></div>
+ </section></div>
+ <section class="bar" hidden><div class="row"><small>Drag sticker to move</small><button id="more">+ Add</button><button id="remove">Remove</button><button id="ok" class="main">Done</button></div>
+ <div class="row">Size<input aria-label="Sticker size" id="size" type="range" min=".05" max=".89" step=".01">Turn<input id="rot" aria-label="Sticker rotation" type="range" min="-3.14" max="3.14" step=".01"></div></section>`;
+ const $=s=>root.querySelector(s),wrap=$('.wrap'),bar=$('.bar'),menu=$('#pack'),grid=$('#grid'),search=$('#search');
+ const option=(name,value)=>menu.add(new Option(name,String(value)));
+ option('All categories · 1,000',-1);option('♥ Favourites',-2);option('Recent',-3);
+ stampPacks.forEach(([title,items],i)=>option(title+' · '+items.length,i));
+ const close=()=>{active=null;bar.hidden=true;drag=null};
+ function edit(it){active=it;bar.hidden=false;$('#size').value=it.s;$('#rot').value=it.r}
+ function add(id){
+  before();const list=layer(),j=list.length%6;
+  const it={id,x:.22+.28*(j%3),y:.21+.54*(j>>1),r:0,s:stamps[id].pack<10 ? .21:.26};
+  list.push(it);recent=[id,...recent.filter(k=>k!==id)].slice(0,24);persist();wrap.hidden=true;edit(it);update()
+ }
+ const aliases={'dog face':'puppy','cat face':'kitten','rabbit face':'bunny','bear face':'teddy','party popper':'birthday','red envelope':'ang bao hongbao cny','baby bottle':'milk','first birthday':'cake one','diya lamp':'diwali','full month':'baby 30 days','christmas tree':'xmas','automobile':'car','tangerine':'orange','footprints':'feet','blossom':'flower'};
+ const normalize=s=>s.toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+ const index=stamps.map(({label,group})=>normalize(label+' '+group+' '+(aliases[label.toLowerCase()]||'')));
+ function list(){
+  const words=normalize(query).split(' ').filter(Boolean);
+  if(words.length)return stamps.flatMap((_,i)=>words.every(t=>index[i].includes(t)||String(i+1)===t)?[i]:[]).sort((i,j)=>Number(j+1===+query)-Number(i+1===+query));
+  return section===-2?favourites:section===-3?recent:stamps.flatMap((v,i)=>section===-1||section===v.pack?[i]:[])
+ }
+ const pageSize=24;
+ function show(){
+  const ids=list();if(offset>=ids.length)offset=0;
+  grid.replaceChildren();grid.scrollTop=0;menu.value=String(query?-1:section);
+  $('#count').textContent=ids.length?(offset+1)+'–'+Math.min(offset+pageSize,ids.length)+' of '+ids.length:'No stickers';
+  $('#prev').disabled=!offset;$('#next').disabled=offset+pageSize>=ids.length;
+  if(!ids.length){grid.textContent=query?'Try baby, flower or cake.':section===-2?'Tap ♡ on a sticker to save it here.':'Your last 24 picks will appear here.'}
+  for(const id of ids.slice(offset,offset+pageSize)){
+   const {label,pack}=stamps[id],card=document.createElement('article'),pick=document.createElement('button'),heart=document.createElement('button'),thumb=document.createElement('canvas'),name=document.createElement('span');
+   thumb.width=thumb.height=160;name.textContent=label;pick.append(thumb,name);pick.disabled=true;
+   pick.title='#'+(id+1)+' '+label;pick.setAttribute('aria-label','Add '+label);
+   const draw=()=>load(pack).then(img=>{
+    const c=thumb.getContext('2d');c.setTransform(.8,0,0,.8,80,80);paintStamp(c,id,img);
+    name.textContent=label;pick.disabled=false;pick.onclick=()=>add(id)
+   }).catch(()=>{name.textContent='Retry';pick.disabled=false;pick.onclick=draw});
+   draw();heart.className='heart';
+   function mark(){const fav=favourites.includes(id);heart.textContent=fav?'♥':'♡';heart.setAttribute('aria-pressed',String(fav));heart.setAttribute('aria-label','Favourite '+label)}
+   mark();heart.onclick=()=>{favourites=favourites.includes(id)?favourites.filter(v=>v!==id):[id,...favourites];persist();if(section===-2&&!query)show();else mark()};
+   card.append(pick,heart);grid.append(card)
+  }
+ }
+ function choose(n){query=search.value='';offset=0;section=n;show()}
+ menu.onchange=()=>choose(+menu.value);search.oninput=()=>{query=search.value.trim();offset=0;show()};
+ $('#fav').onclick=()=>choose(-2);$('#used').onclick=()=>choose(-3);$('#all').onclick=()=>choose(-1);
+ $('#prev').onclick=()=>{offset-=pageSize;show()};$('#next').onclick=()=>{offset+=pageSize;show()};
+ function open(){wrap.hidden=false;show()}
+ $('#close').onclick=()=>wrap.hidden=true;wrap.onclick=e=>{if(e.target===wrap)wrap.hidden=true};
+ root.addEventListener('keydown',e=>{if(e.key==='Escape'){if(!wrap.hidden)wrap.hidden=true;else close()}});
+ $('#more').onclick=open;$('#ok').onclick=close;
+ $('#remove').onclick=()=>{const j=layer().indexOf(active);if(j>=0){before();layer().splice(j,1);update()}close()};
+ for(const [id,k] of [['#size','s'],['#rot','r']]){
+  $(id).onpointerdown=$(id).onkeydown=()=>before();
+  $(id).oninput=()=>{if(layer().includes(active)){active[k]=+$(id).value;update()}}
+ }
+ function pos(e){
+  const r=canvas.getBoundingClientRect(),scale=Math.min(r.width/canvas.width,r.height/canvas.height);
+  return [(e.clientX-r.left-r.width/2)/(canvas.width*scale)+.5,(e.clientY-r.top-r.height/2)/(canvas.height*scale)+.5]
+ }
+ canvas.addEventListener('pointerdown',e=>{
+  const [x,y]=pos(e);
+  const found=layer().slice().reverse().find(t=>Math.hypot(x-t.x,(y-t.y)*canvas.height/canvas.width)<t.s*.56);
+  if(!found){close();return}
+  e.preventDefault();e.stopImmediatePropagation();canvas.setPointerCapture(e.pointerId);
+  edit(found);drag={id:e.pointerId,x:x-found.x,y:y-found.y,moved:false}
+ },true);
+ canvas.addEventListener('pointermove',e=>{
+  if(!drag||drag.id!==e.pointerId)return;e.stopImmediatePropagation();
+  if(!drag.moved){before();drag.moved=true}
+  const [x,y]=pos(e);active.x=Math.max(.02,Math.min(.98,x-drag.x));active.y=Math.max(.02,Math.min(.98,y-drag.y));update()
+ },true);
+ for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{
+  if(drag?.id===e.pointerId){drag=null;e.stopImmediatePropagation()}
+ },true);
+ return {open,paint,close,restore,ready}
+}
+let decorations=null;
 // Local photo fitting. OpenCV lbpcascade_frontalface.xml, converted to
 // [threshold, [x,y,w,h, eight category masks, in-score, out-score][]].
 // See studio/OPENCV-LICENSE.txt. Detection results never leave this editor.
@@ -185,7 +357,7 @@ let I={name:'',month:1,months:[],mode:'scene'},S=null,img=null,mask=null,tab='',
 let msgT;function say(t,keep){$('msg').innerHTML='';if(t){const s=document.createElement('span');s.textContent=t;$('msg').append(s)}clearTimeout(msgT);if(t&&!keep)msgT=setTimeout(()=>say(''),3200)}
 const poster=()=>S.kind==='poster';const clone=o=>JSON.parse(JSON.stringify(o));
 function snap(){hist.push({s:clone(S),img,mask,imgs:[...imgs],raws:[...raws]});if(hist.length>14)hist.shift();post({t:'dirty',v:true})}
-function undo(){const h=hist.pop();if(!h)return;S=h.s;img=h.img;mask=h.mask;imgs=h.imgs;raws=h.raws;cache=null;sel=-1;ui()}
+function undo(){decorations?.close();const h=hist.pop();if(!h)return;S=h.s;img=h.img;mask=h.mask;imgs=h.imgs;raws=h.raws;cache=null;sel=-1;ui()}
 /* ---------- drawing helpers ---------- */
 const W=1080,H=1350,TAU=Math.PI*2;
 if(!CanvasRenderingContext2D.prototype.roundRect)CanvasRenderingContext2D.prototype.roundRect=function(x,y,w,h){this.rect(x,y,w,h)};
@@ -375,7 +547,7 @@ function faceControls(p){
 }
 
 const dims=()=>poseMode()?[1080,1080]:poster()?[1200,PH()]:[W,H];
-function paint(a,wide,edit){const [w,h]=dims(),k=wide/w;a.width=Math.round(wide);a.height=Math.round(h*k);const c=a.getContext('2d');poseMode()?paintFace(a):poster()?drawPoster(c,k,edit):drawScene(c,k,edit)}
+function paint(a,wide,edit){const [w,h]=dims(),k=wide/w;a.width=Math.round(wide);a.height=Math.round(h*k);const c=a.getContext('2d');poseMode()?paintFace(a):poster()?drawPoster(c,k,edit):drawScene(c,k,edit);decorations?.paint(c)}
 let pend=0;function draw(){if(pend)return;pend=requestAnimationFrame(()=>{pend=0;if(!S)return;const b=$('stage'),[w,h]=dims(),k=Math.min((b.clientWidth-12)/w,(b.clientHeight-12)/h),r=Math.min(2,devicePixelRatio||1);cv.style.width=w*k+'px';cv.style.height=h*k+'px';paint(cv,Math.max(50,w*k*r),true)})}
 addEventListener('resize',draw);
 /* ---------- touch ---------- */
@@ -432,14 +604,14 @@ Design(p){p.append(row(...[['stickers','Stickers'],['magazine','Magazine'],['alb
 Month(p){const d=el('div',{className:'grid',style:'grid-template-columns:repeat(6,1fr)'});for(let i=0;i<12;i++)d.append(btn(String(i+1)+(imgs[i]?' ✓':''),()=>{sel=i;ui()},sel===i));p.append(d);const s=S.slots[sel];if(!s)return p.append(sub('Tap a month to change its photo.'));p.append(row(btn(imgs[sel]?'Change photo':'Choose photos',()=>pick(false,true)),...(imgs[sel]?[btn('Remove',()=>{snap();imgs[sel]=raws[sel]=null;S.slots[sel]={ref:null,x:0,y:0,s:1,memo:s.memo};ui()})]:[])));if(imgs[sel])p.append(slide('Size',.5,4,()=>s.s,v=>s.s=v));
  const i=el('input',{type:'text',maxLength:32,value:s.memo,placeholder:'e.g. 7.2 kg · first tooth',ariaLabel:'Note for this month',onfocus:()=>snap(),oninput:()=>{s.memo=i.value;draw()}});p.append(row(el('label',{textContent:'Note'}),i),sub('Pick several photos to fill the months in order from here.'))}};
 function picked(p){const it=S.items[sel];if(!it)return;p.append(slide('Size',.2,4,()=>it.s,v=>it.s=v),slide('Turn',-3.14,3.14,()=>it.r,v=>it.r=v),row(btn('Bring to front',()=>{snap();S.items.push(S.items.splice(sel,1)[0]);sel=S.items.length-1;ui()}),btn('Remove',()=>{snap();S.items.splice(sel,1);sel=-1;ui()})))}
-function ui(){if(!S)return;$('panel').classList.toggle('faces',poseMode());const names=poseMode()?['150 poses','Fit face']:poster()?['Design','Month']:['Photo','Scene','Dress up','Stickers','Text'];if(!names.includes(tab))tab=names[0];if(tab!=='Photo'||S.frame!=='cut')brush=0;
- $('tabs').replaceChildren(...names.map(n=>btn(n,()=>{tab=n;ui();$('panel').scrollTop=0},tab===n)));const y=$('panel').scrollTop;$('panel').replaceChildren();if(poseMode())faceControls($('panel'));else TOOLS[tab]($('panel'));$('panel').scrollTop=y;
+function ui(){if(!S)return;$('panel').classList.toggle('faces',poseMode());const names=poseMode()?['150 poses','Fit face','Stickers']:poster()?['Design','Month','Stickers']:['Photo','Scene','Dress up','Stickers','Text'];if(!names.includes(tab))tab=names[0];if(tab!=='Photo'||S.frame!=='cut')brush=0;
+ $('tabs').replaceChildren(...names.map(n=>btn(n,()=>{if(n==='Stickers'){decorations.open();return}tab=n;ui();$('panel').scrollTop=0},tab===n)));const y=$('panel').scrollTop;$('panel').replaceChildren();if(poseMode())faceControls($('panel'));else TOOLS[tab]($('panel'));$('panel').scrollTop=y;
  const ready=poseMode()?!!img&&!!poseSheet(S.group):poster()?imgs.some(Boolean):!!img;$('bar').replaceChildren(btn('Undo',undo,undefined,{disabled:!hist.length||busy}),btn('Share',()=>send('share'),undefined,{disabled:!ready||busy}),btn(busy?'Please wait…':poster()?'Save poster':'Save',()=>poster()?send('save'):dest(),undefined,{className:'main',disabled:!ready||busy}));if(busy)document.querySelectorAll('#panel button').forEach(b=>b.disabled=true);draw()}
 /* ---------- save ---------- */
 function ask(...k){const a=$('ask');a.firstElementChild.replaceChildren(...k);a.style.display='flex';a.onclick=e=>{if(e.target===a)a.style.display='none'}}
 function dest(){const has=m=>I.months.some(x=>x.m===m);const t=el('strong',{textContent:'Where should this go?'}),d=el('div',{className:'grid',style:'grid-template-columns:repeat(4,1fr)'}),n=sub('');const b=btn('',()=>{$('ask').style.display='none';send('save',S.month)},undefined,{className:'main'});
  const show=()=>{d.replaceChildren(...Array.from({length:12},(_,i)=>btn(String(i+1)+(has(i+1)?' ✓':''),()=>{S.month=i+1;show()},S.month===i+1)));b.textContent=(has(S.month)?'Replace month ':'Save as month ')+S.month;n.textContent=has(S.month)?'Month '+S.month+' already has a portrait. Saving replaces it.':'Fills month '+S.month+' in the gallery and your posters.'};show();ask(t,d,n,b,btn('Keep it in Baby Studio only',()=>{$('ask').style.display='none';send('save',0)}),btn('Cancel',()=>{$('ask').style.display='none'}),sub('Saved privately for your family. Nothing is posted anywhere.'))}
-function send(t,month){sel=poster()?sel:-1;setBusy(true);say(t==='save'?'Saving…':'Preparing…',true);setTimeout(()=>{try{const a=mk(1,1);paint(a,poster()?(t==='share'?3000:2400):1620,false);const image=a.toDataURL('image/jpeg',.92);if(image.length<2000)throw 0;const st=clone(S);if(st.photo)delete st.photo._b;post({t,image,month:month||0,ratio:a.width/a.height,state:poster()?st:null,uploads:poster()&&t==='save'?raws.map((r,i)=>r?{i,data:r}:null).filter(Boolean):[]})}catch(e){setBusy(false);say("Couldn't make the picture. Close other apps and try again")}},60)}
+function send(t,month){if(!decorations.ready()){decorations.restore().then(()=>send(t,month)).catch(()=>say('Could not restore stickers. Reconnect and retry.'));return}sel=poster()?sel:-1;setBusy(true);say(t==='save'?'Saving…':'Preparing…',true);setTimeout(()=>{try{const a=mk(1,1);paint(a,poster()?(t==='share'?3000:2400):1620,false);const image=a.toDataURL('image/jpeg',.92);if(image.length<2000)throw 0;const st=clone(S);if(st.photo)delete st.photo._b;post({t,image,month:month||0,ratio:a.width/a.height,state:poster()?st:null,uploads:poster()&&t==='save'?raws.map((r,i)=>r?{i,data:r}:null).filter(Boolean):[]})}catch(e){setBusy(false);say("Couldn't make the picture. Close other apps and try again")}},60)}
 /* ---------- messages from the app ---------- */
 const load=(src,max)=>new Promise((ok,no)=>{const i=new Image();if(/^https?:/.test(src))i.crossOrigin='anonymous';i.onload=()=>{const k=Math.min(1,max/Math.max(i.naturalWidth,i.naturalHeight)),a=mk(i.naturalWidth*k,i.naturalHeight*k);a.getContext('2d').drawImage(i,0,0,a.width,a.height);ok(a)};i.onerror=()=>no(new Error('image'));i.src=src});
 async function keepsakes(config,local){
@@ -897,6 +1069,9 @@ function art(c,id,n,preview=false){
 }
  const flatFit=[];
  function render(c,mode,n,solo,preview=false){
+  baseRender(c,mode,n,solo,preview);stickers.paint(c.getContext('2d'))
+ }
+ function baseRender(c,mode,n,solo,preview=false){
  if(mode>=4)return art(c,mode-4,n,preview);
  const cards=mode===3,album=mode===0,rug=mode===1,peek=mode===2;
  const W=solo?900:1200,H=solo?(cards?1125:900):peek?1500:cards?2000:1600;
@@ -990,6 +1165,14 @@ function art(c,id,n,preview=false){
  const names=['Album','Rugs','Peekaboo','Cards',...designs.map(d=>d[0])];
  if(!local)title.value=config.name||'';
  for(let i=0;i<12;i++)slot.add(new Option('Slot '+(i+1),i));
+ const pages=new Map();
+ const layer=()=>{const id=mode+':'+(single()||mode===2?n:'all');if(!pages.has(id))pages.set(id,[]);return pages.get(id)};
+ const stickers=stickerKit(canvas,config.base,local?.packs,layer,()=>send({t:'dirty'}),()=>{
+  cancelAnimationFrame(frame);frame=requestAnimationFrame(()=>render(canvas,mode,n,single(),true))
+ });
+ const stickerButton=document.createElement('button');
+ stickerButton.textContent='Stickers';stickerButton.onclick=stickers.open;
+ $('many').parentNode.append(stickerButton);
  const menu=document.createElement('select');
  menu.setAttribute('aria-label','Choose a milestone design');
  const collection=document.createElement('select');
@@ -1016,6 +1199,7 @@ function art(c,id,n,preview=false){
  let peekNote=milestone.value;menu.value=String(mode);milestone.value=notes[mode-4];
  menu.onchange=()=>{mode=+menu.value;n=0;milestone.value=mode>=4?notes[mode-4]:peekNote;refresh()};
  function refresh(){
+  stickers.close();
   $('view').hidden=mode===2||mode>=4;milestone.hidden=mode<4&&mode!==2;title.hidden=mode===1;
   $('cutlabel').hidden=mode===1||mode===2||mode>=4;
   $('word').hidden=mode!==3;$('word').value=words[n];
@@ -1072,7 +1256,7 @@ function art(c,id,n,preview=false){
   if(!local)return send({t:'pick',camera:false,multi});
   file.multiple=multi;file.click()
  }
- $('one').onclick=()=>choose(false);$('many').onclick=()=>choose(true);
+ $('one').onclick=()=>choose(false);$('many').onclick=()=>choose(true);$('many').textContent='Batch';$('many').setAttribute('aria-label','Add up to 12 photos');
  async function receive(m){
   if(m.t==='done'){refresh();return}
   if(m.t!=='photo')return;
@@ -1103,11 +1287,12 @@ function art(c,id,n,preview=false){
 
 window.kobbi=async m=>{try{
  if(m.t==='init'&&m.mode==='keepsakes')return keepsakes(m,null);
- if(m.t==='init'){I=m;for(const k in m.theme||{})document.documentElement.style.setProperty('--'+k,m.theme[k]);document.documentElement.style.setProperty('--pad',(m.pad||0)+'px');hist=[];sel=-1;img=mask=cache=null;
+ if(m.t==='init'){I=m;
+  decorations=stickerKit(cv,m.base,null,()=>S.decals??=[],snap,draw);for(const k in m.theme||{})document.documentElement.style.setProperty('--'+k,m.theme[k]);document.documentElement.style.setProperty('--pad',(m.pad||0)+'px');hist=[];sel=-1;img=mask=cache=null;
   if(m.mode==='pose'){
    S={v:1,kind:'pose',group:6,index:0,items:[],month:m.month,photo:{x:0,y:0,s:1.7,r:0}};
    tab='150 poses';ui()
-  }else if(m.mode==='poster'){S=m.state||{v:1,kind:'poster',layout:'stickers',tone:0,lang:0,name:m.name,slots:Array.from({length:12},(_,i)=>{const p=m.months.find(x=>x.m===i+1);return{ref:p?p.ref:null,x:0,y:0,s:1,memo:''}})};imgs=Array(12).fill(null);raws=Array(12).fill(null);tab='Design';ui();let bad=0;await Promise.all(S.slots.map(async(s,i)=>{const u=m.urls[i];if(u)try{imgs[i]=await load(u,900)}catch(_){bad++}}));if(bad)say(bad+" photo"+(bad>1?'s':'')+" couldn't load. Check your connection");else if(!imgs.some(Boolean))say('No monthly portraits yet. Tap a month to add photos');ui()}
+  }else if(m.mode==='poster'){S=m.state||{v:1,kind:'poster',layout:'stickers',tone:0,lang:0,name:m.name,slots:Array.from({length:12},(_,i)=>{const p=m.months.find(x=>x.m===i+1);return{ref:p?p.ref:null,x:0,y:0,s:1,memo:''}})};imgs=Array(12).fill(null);raws=Array(12).fill(null);tab='Design';ui();if(S.decals?.length)decorations.restore().catch(()=>say('Sticker artwork unavailable. Save to retry.'));let bad=0;await Promise.all(S.slots.map(async(s,i)=>{const u=m.urls[i];if(u)try{imgs[i]=await load(u,900)}catch(_){bad++}}));if(bad)say(bad+" photo"+(bad>1?'s':'')+" couldn't load. Check your connection");else if(!imgs.some(Boolean))say('No monthly portraits yet. Tap a month to add photos');ui()}
   else{S={v:1,kind:'scene',bg:m.month%SCENES.length,frame:'arch',photo:{x:0,y:0,s:1,r:0},shadow:true,edge:true,month:m.month,items:[{k:'text',v:mtext(m.month),f:0,c:'#3F3127',x:540,y:1262,s:1,r:0}]};tab='Photo';ui()}}
  if(m.t==='photo'){if(poster()){const i=(sel<0?0:sel)+(m.i||0);if(i>11)return;if(!m.i)snap();imgs[i]=await load(m.data,900);raws[i]=m.data;S.slots[i]={ref:null,x:0,y:0,s:1,memo:S.slots[i].memo};ui()}else{const a=await load(m.data,1200);snap();img=a;mask=cache=null;S.photo={x:0,y:0,s:1,r:0};if(poseMode()){
     const found=faceFit.find(img);
