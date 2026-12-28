@@ -68,6 +68,18 @@ async function familyChecks(browser) {
       await page.locator('[data-testid="tab-'+tab+'"][aria-selected="true"]').waitFor();
     }
     await id('cot').waitFor();
+    await tap("tab-me");
+    await page.getByText("Help & About",{exact:true}).click();
+    await id("about-build").click({delay:1550});
+    await page.getByText("Preview all tools",{exact:true}).click();
+    await page.waitForFunction(()=>JSON.parse(localStorage.getItem("kobbi:preview:v1")||"{}").avatar===true);
+    await page.reload();
+    await tap("baby-actions");
+    await page.getByText("🍼 Log a feed",{exact:true}).waitFor();
+    await page.reload();
+    await tap("home-resources");
+    await page.getByText("Benefits calculator",{exact:true}).click();
+    await page.getByText("Check Baby Bonus rules",{exact:true}).waitFor();
     console.log('Family navigation and persistence passed');
   }finally{assert.deepEqual(errors,[]);await page.close()}
 }

@@ -354,6 +354,8 @@ function CareTeamSheet({ visible, onClose, onPick, outgoing }: { visible: boolea
   const k = useKobbi();
   const nav = useNav();
   const labs=useLabs();
+  const clock=useTick(60000);
+  const date=new Date(clock);
   const [hours,setHours]=useState(8);
   const [offset,setOffset]=useState(0);
   const active = k.members.filter((m) => m.status !== 'pending' && m.status !== 'declined');
@@ -373,7 +375,7 @@ function CareTeamSheet({ visible, onClose, onPick, outgoing }: { visible: boolea
        <Row>{[6,8,12].map(n=><Chip small key={n} label={n+' h'} on={hours===n} onPress={()=>setHours(n)}/>)}</Row>
        <Row>{['Today','Tomorrow'].map((l,i)=><Chip small key={i} label={l} on={offset===i} onPress={()=>setOffset(i)}/>)}</Row>
        <T sub>Feed · Diaper · Night or day lead</T>
-       {shifts(active.filter(m=>m.role!=='view'&&(!m.expires_at||Date.parse(m.expires_at)>Date.now())).sort((a,b)=>a.id.localeCompare(b.id)).map(m=>m.name||m.label),new Date(new Date().setDate(new Date().getDate()+offset)),hours).map(x=><T key={x.from}>{x.from}:00–{x.to}:00 · {x.people.join(' / ')}</T>)}
+       {shifts(active.filter(m=>m.role!=='view'&&(!m.expires_at||Date.parse(m.expires_at)>clock)).sort((a,b)=>a.id.localeCompare(b.id)).map(m=>m.name||m.label),new Date(date.getFullYear(),date.getMonth(),date.getDate()+offset),hours).map(x=><T key={x.from}>{x.from}:00–{x.to}:00 · {x.people.join(' / ')}</T>)}
        <T sub>Use the existing handover below to change who receives reminders.</T>
       </Card>}
       {active.filter((m) => m.id !== onDuty?.id).map((m) => {

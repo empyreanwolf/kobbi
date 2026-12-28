@@ -127,3 +127,24 @@ test('day totals reflect changes to overnight sleep and keep record lists indepe
  assert.equal(records.dayTotals(edited,next).sleepMs,0);
  assert.equal(records.dayTotals(history,next).records.length,0);
 });
+
+const plan=compile(source('planning.ts'),'forecast,shifts,benefits');
+test('forecast waits for three gaps and pauses during an active sleep',()=>{
+ const rests=[1,4,7,10].map(h=>sleep(now-h*hr,now-(h-1)*hr));
+ assert.equal(plan.forecast(rests.slice(0,3),now),null);
+ assert.equal(plan.forecast(rests,now).next,now+2*hr);
+ assert.equal(plan.forecast([sleep(now),...rests],now),null);
+});
+test('benefits apply birth order, matching limits and income boundaries',()=>{
+ assert.deepEqual(plan.benefits(1,9000,3000,true),{gift:11000,grant:5000,match:4000,infant:1310,child:767});
+ assert.equal(plan.benefits(5,15001,3001,true).infant,1240);
+ assert.equal(plan.benefits(5,15001,3001,true).match,15000);
+ assert.equal(plan.benefits(3,0,0,false).child,150);
+});
+test('rota covers 24 hours, rotates tomorrow and handles no caregivers',()=>{
+ const a=plan.shifts(['A','B'],new Date(2026,11,28),8);
+ assert.equal(a.length,3);
+ assert.equal(a.at(-1).to,24);
+ assert.notEqual(a[0].people[0],plan.shifts(['A','B'],new Date(2026,11,29),8)[0].people[0]);
+ assert.deepEqual(plan.shifts([],new Date(),6),[]);
+});

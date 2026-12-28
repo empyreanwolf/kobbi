@@ -1,3 +1,4 @@
+import {useLabs} from './labs';
 import React, { useEffect, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
@@ -20,10 +21,11 @@ import { Ev } from './types';
 
 export const creations = (evs: Ev[]) => evs.filter((e) => e.type === 'photo' && e.data?.studio);
 const portrait = (evs: Ev[], m: number) => evs.find((e) => e.type === 'photo' && e.data?.month === m);
-const nameOf = (e: Ev) => (e.data?.studio === 'poster' ? 'First-year poster' : e.data?.month ? `Month ${e.data.month} portrait` : 'Studio portrait');
+const nameOf = (e: Ev) => (e.data?.poster?.family ? 'Family portrait' : e.data?.studio === 'poster' ? 'First-year poster' : e.data?.month ? `Month ${e.data.month} portrait` : 'Studio portrait');
 const thisMonth = (birth: string) => Math.min(12, Math.max(1, monthAge(birth)));
 
 export function StudioScreen() {
+  const labs=useLabs();
   const k = useKobbi();
   const nav = useNav();
   const list = creations(k.events);
@@ -40,6 +42,9 @@ export function StudioScreen() {
       ) : null}
       {k.canLog && <Btn testID="studio-keepsakes" label="Milestone studio · 264 designs" kind="soft" onPress={() => nav.push('studioEdit', { mode: 'keepsakes' })} />}
       {k.canLog && <Btn testID="studio-poses" label="Face portraits · 150 poses" kind="soft" onPress={() => nav.push('studioEdit', { mode: 'pose' })} />}
+      {k.canLog&&labs.family&&<Btn label="Family portrait · four photos" kind="soft" onPress={()=>nav.push('studioEdit',{mode:'poster',family:true})}/>}
+      {k.canLog&&labs.year&&<Btn label="Make my yearbook" kind="soft" onPress={()=>nav.push('studioEdit',{mode:'poster',year:true})}/>}
+      {k.canLog&&(labs.motion||labs.align||labs.offline)&&<T sub>Open Scene portrait and add a photo for {[labs.align&&'face alignment',labs.offline&&'offline pack',labs.motion&&'GIF wallpapers'].filter(Boolean).join(', ')}.</T>}
       <T bold>Saved creations</T>
       {list.length ? (
         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
@@ -67,7 +72,7 @@ async function shareImage(uri: string, name: string) {
     a.download = name;
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-  } else if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: 'image/jpeg' });
+  } else if (await Sharing.isAvailableAsync()) await Sharing.shareAsync(uri, { mimeType: name.endsWith('.gif')?'image/gif':'image/jpeg' });
 }
 
 /** The editor hands back a data URL; phones need a real file for uploads and sharing. */
@@ -83,6 +88,7 @@ function toFile(data: string, name: string): string {
 }
 
 export function CreationScreen() {
+  const labs=useLabs();
   const k = useKobbi();
   const nav = useNav();
   const e = k.events.find((x) => x.id === nav.params?.id);
@@ -112,7 +118,7 @@ export function CreationScreen() {
       <Header title={nameOf(e)} onBack={nav.pop} />
       <PhotoImage photo={ref} style={{ width: '100%', aspectRatio: e.data.ratio || 0.8, borderRadius: 14 }} />
       <T sub size={13}>Saved {new Date(e.started_at).toLocaleDateString()} by {memberName(k.members, e.member_id)} · Only your family can see it</T>
-      {e.data.studio === 'poster' && k.canLog ? <Btn testID="edit-poster" label="Edit poster" onPress={() => nav.push('studioEdit', { mode: 'poster', id: e.id })} /> : null}
+      {e.data.studio === 'poster' && (!e.data.poster?.family||labs.family) && k.canLog ? <Btn testID="edit-poster" label="Edit poster" onPress={() => nav.push('studioEdit', { mode: 'poster', id: e.id })} /> : null}
       <Row>
         <Btn label={Platform.OS === 'web' ? 'Download' : 'Share or print'} kind="soft" disabled={busy} style={{ flex: 1 }} onPress={share} />
         {phoneBackupSupported ? <Btn label={`Save to ${phoneName}`} kind="soft" disabled={busy} style={{ flex: 1 }} onPress={() => run(async () => { await saveToPhone(ref!); k.say(`Saved to ${phoneName}`); })} /> : null}
@@ -124,6 +130,7 @@ export function CreationScreen() {
 }
 
 export function StudioEditScreen() {
+  const labs=useLabs();
   const k = useKobbi();
   const nav = useNav();
   const t = useTheme();
@@ -136,6 +143,7 @@ export function StudioEditScreen() {
   const editing = nav.params?.id ? k.events.find((e) => e.id === nav.params.id) : undefined;
   const f = k.family!;
 
+  const familyMode=labs.family&&!!(nav.params?.family||editing?.data?.poster?.family);
   const back = () => {
     if (working.current) return k.say('Still saving…');
     if (dirty.current) setLeave(true);
@@ -163,11 +171,19 @@ export function StudioEditScreen() {
 
   const init = async () => {
     const months = Array.from({ length: 12 }, (_, i) => ({ m: i + 1, e: portrait(k.events, i + 1) })).filter((x) => x.e).map((x) => ({ m: x.m, ref: photoOf(x.e!.data) }));
+    const year=labs.year&&nav.params?.year;
+    if(year){
+      for(let m=1;m<=12;m++){
+        if(months.some(x=>x.m===m))continue;
+        const candidate=k.events.find(e=>e.type==='photo'&&!e.data?.studio&&!e.data?.month&&!!photoOf(e.data)&&monthAge(f.baby_birth,new Date(e.started_at))===m);
+        if(candidate)months.push({m,ref:photoOf(candidate.data)});
+      }
+    }
     const state = editing?.data?.poster ?? null;
     const refs: (PhotoRef | null)[] = state ? state.slots.map((s: any) => s.ref) : Array.from({ length: 12 }, (_, i) => months.find((x) => x.m === i + 1)?.ref ?? null);
     frame.current?.send({
-      t: 'init', mode, name: f.baby_name, month: nav.params?.m ?? thisMonth(f.baby_birth), months, state,
-      urls: mode === 'poster' ? await sign(refs) : [],
+      t: 'init', mode, labs, year, familyMode, name: familyMode?'Our family':f.baby_name, month: nav.params?.m ?? thisMonth(f.baby_birth), months:familyMode?[]:months, state,
+      urls: mode === 'poster' && (!familyMode||state) ? await sign(refs) : [],
       base: Platform.OS === 'web' ? '/' : 'https://kobbi-five.vercel.app/',
       pad: Platform.OS === 'ios' ? 18 : 0,
       theme: { bg: t.bg, card: t.card, soft: t.soft, text: t.text, sub: t.sub, ink: t.ink, inkText: t.inkText, border: t.border },
@@ -178,7 +194,7 @@ export function StudioEditScreen() {
     if (camera && !(await ImagePicker.requestCameraPermissionsAsync()).granted) return k.say('Camera access is off — choose from your phone instead');
     const r = camera
       ? await ImagePicker.launchCameraAsync({ quality: 0.9 })
-      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, allowsMultipleSelection: multi, selectionLimit: multi ? 12 : 1 });
+      : await ImagePicker.launchImageLibraryAsync({ mediaTypes: ['images'], quality: 0.9, allowsMultipleSelection: multi, selectionLimit: multi ? (familyMode?4:12) : 1 });
     if (r.canceled) return;
     for (let i = 0; i < r.assets.length; i++) {
       const a = r.assets[i];
@@ -206,7 +222,7 @@ export function StudioEditScreen() {
         if (editing) {
           if (!await k.updateEvent(editing.id, { data })) throw new Error("Poster changes could not be saved. Please retry.");
         }
-        else if (!(await k.addEvent({ type: 'photo', started_at: new Date().toISOString(), note: 'First-year poster', data }))) throw new Error("The poster didn't save. Try again.");
+        else if (!(await k.addEvent({ type: 'photo', started_at: new Date().toISOString(), note: familyMode?'Family portrait':'First-year poster', data }))) throw new Error("The poster didn't save. Try again.");
         autoBackup(k, photo, 'portrait', 'first-year-poster.jpg', local);
       } else {
         const old = m.month ? portrait(k.events, m.month) : undefined;
@@ -230,6 +246,10 @@ export function StudioEditScreen() {
       else if (m.t === 'dirty') dirty.current = true;
       else if (m.t === 'pick') await pick(m.camera, m.multi);
       else if (m.t === 'save') await save(m);
+      else if(m.t==='gif'&&labs.motion&&m.image?.startsWith('data:image/gif;base64,')){
+        await shareImage(toFile(m.image,'kobbi-wallpaper.gif'),'kobbi-wallpaper.gif');
+        frame.current?.send({t:'done',text:Platform.OS==='web'?'Downloaded':''});
+      }
       else if (m.t === 'share') {
         await shareImage(toFile(m.image, `kobbi-${mode}.jpg`), `kobbi-${mode}.jpg`);
         frame.current?.send({ t: 'done', text: Platform.OS === 'web' ? 'Downloaded' : '' });
@@ -246,7 +266,7 @@ export function StudioEditScreen() {
         <Pressable testID="studio-back" accessibilityRole="button" accessibilityLabel="Back" onPress={back} style={{ width: 44, height: 44, alignItems: 'center', justifyContent: 'center' }}>
           <Text style={{ fontSize: 30, color: t.text }}>‹</Text>
         </Pressable>
-        <T bold size={18}>{mode === 'keepsakes' ? 'Milestone studio' : mode === 'pose' ? 'Face portraits' : mode === 'poster' ? 'First-year poster' : 'Scene portrait'}</T>
+        <T bold size={18}>{mode === 'keepsakes' ? 'Milestone studio' : mode === 'pose' ? 'Face portraits' : familyMode?'Family portrait':mode === 'poster' ? 'First-year poster' : 'Scene portrait'}</T>
       </View>
       <StudioFrame ref={frame} onMessage={onMessage} color={t.bg} />
       <Confirm visible={leave} title="Leave without saving?" body="Your changes will be lost." yes="Leave" danger onNo={() => setLeave(false)} onYes={() => { setLeave(false); nav.pop(); }} />

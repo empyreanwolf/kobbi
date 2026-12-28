@@ -52,3 +52,14 @@ test('concurrent saves wait for sticker artwork once and allow retry after failu
   await Promise.all([send('save'),send('save')]);
   assert.deepEqual(events,['restore','restore','save']);
 });
+
+test('animated wallpaper writes looping GIF89a with multiple frames',()=>{
+ const writer=new Function(section('function gifWriter','async function wallpaper')+';return gifWriter')();
+ const g=writer(270,2);
+ for(let i=0;i<2;i++)g.frame(new Uint8Array(270*2*4).fill(i*255));
+ const buf=Buffer.from(g.finish());
+ assert.equal(buf.toString('ascii',0,6),'GIF89a');
+ assert.equal(buf.readUInt16LE(6),270);
+ assert.ok(buf.includes('NETSCAPE2.0'));
+ assert.equal(buf.at(-1),59);
+});
