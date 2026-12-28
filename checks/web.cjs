@@ -83,7 +83,13 @@ async function familyChecks(browser) {
     await page.getByText("Check Baby Bonus rules",{exact:true}).waitFor();
     await page.reload();
     await tap("tab-village");
+    await id("alias").fill("Maple tester");
+    await page.getByText("Save alias",{exact:true}).click();
     await page.getByText("Parent marketplace",{exact:true}).waitFor();
+    await page.getByText("Give away",{exact:true}).click();
+    await tap("new-post");
+    await page.getByText("Give away · Listing",{exact:true}).waitFor();
+    await page.reload();
     await tap("tab-me");
     await page.getByText("Help & About",{exact:true}).click();
     await id("about-build").click({delay:1550});
@@ -94,6 +100,8 @@ async function familyChecks(browser) {
     assert.equal(await id("baby-actions").count(),0);
     await tap("tab-village");
     await id("forum-search").waitFor();
+    await id("alias").fill("Maple tester");
+    await page.getByText("Save alias",{exact:true}).click();
     assert.equal(await page.getByText("Parent marketplace",{exact:true}).count(),0);
     await tap("tab-home");
     await tap("home-resources");
