@@ -1,3 +1,4 @@
+import {useLabs} from './labs';
 import { GUIDES } from './guides';
 import { useSavedGuides } from './resources';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
@@ -22,6 +23,8 @@ interface Chat { id: string; a: string; b: string; a_alias: string | null; b_ali
 interface Msg { id: string; chat_id: string; sender: string; body: string; created_at: string; hidden: boolean }
 
 export const TOPICS = ['Night shifts', 'Family routines', 'Feeding', 'Sleep', 'New parents', 'Wellbeing', 'Other'];
+const MARKET=['Give away','Swap','Sell'];
+const listing=(topic:string|null)=>MARKET.includes(topic??'');
 const REASONS = ['Spam or advertising', 'Harassment or hate', 'Unsafe or medical misinformation', 'Shares private information', 'Something else'];
 
 /** Remembered between screens so rooms open without waiting for the alias again. */
@@ -163,6 +166,7 @@ function PostRow({ p, onPress }: { p: Post; onPress: () => void }) {
 }
 
 function Forum() {
+  const {market}=useLabs();
   const k = useKobbi();
   const nav = useNav();
   const [q, setQ] = useState('');
@@ -185,8 +189,8 @@ function Forum() {
         const latest = !q && !topic && sort !== 'new' ? fetchPosts(null) : feed;
         const [list, overview] = await Promise.all([feed, latest]);
         if (!active || current !== request) return;
-        setPosts(list);
-        if (!q && !topic) setRecent(overview);
+        setPosts(market?list:list.filter(p=>!listing(p.topic)));
+        if (!q && !topic) setRecent(market?overview:overview.filter(p=>!listing(p.topic)));
         setFailed(false);
       } catch {
         if (active && current === request) setFailed(true);
@@ -206,7 +210,7 @@ function Forum() {
       clearTimeout(timer);
       if (channel) db.removeChannel(channel);
     };
-  }, [q, topic, sort, top, refresh, k.devSandbox, k.user?.id]);
+  }, [market, q, topic, sort, top, refresh, k.devSandbox, k.user?.id]);
   const owl = groups.find((g) => g.slug === 'night-owl');
   const write = () => (canPost(k) ? nav.push('newPost', topic ? { topic } : undefined) : nav.push('linkEmail'));
   return (
@@ -219,6 +223,10 @@ function Forum() {
         <Chip small label="All" on={!topic} onPress={() => setTopic(null)} />
         {TOPICS.map((x) => <Chip small key={x} label={x} on={topic === x} onPress={() => setTopic(topic === x ? null : x)} />)}
       </View>
+      {market&&<Card><T bold>Parent marketplace</T>
+        <Row>{MARKET.map(x=><Chip key={x} small label={x} on={topic===x} onPress={()=>setTopic(topic===x?null:x)}/>)}</Row>
+        <T sub>Choose a category and tap New post. Arrange exchanges in replies without sharing addresses or phone numbers. No in-app payments.</T>
+      </Card>}
       {!q && !topic && posts && !failed ? (
         <>
           <T bold>Topics</T>
@@ -234,7 +242,7 @@ function Forum() {
         {topic ? <Link label="All topics" onPress={() => setTopic(null)} /> : null}
       </Row>
       <Seg options={[['new', 'Latest'], ['top', 'Most helpful'], ['open', 'Unanswered']]} value={sort} onChange={setSort} />
-      {failed ? <Empty text="Couldn’t load discussions. Check your connection and try again." /> : posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text={q ? 'No posts match. Start the conversation!' : sort === 'open' ? 'Every question has an answer. 🎉' : 'No posts yet — ask the first question.'} />}
+      {failed ? <Empty text="Couldn’t load discussions. Check your connection and try again." /> : posts === null ? <T sub>Loading…</T> : posts.length ? posts.filter(p=>market||!listing(p.topic)).map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text={q ? 'No posts match. Start the conversation!' : sort === 'open' ? 'Every question has an answer. 🎉' : 'No posts yet — ask the first question.'} />}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, justifyContent: 'space-between' }}>
         <Tile icon="🦉" label="Night Owl" sub="Live chat · parents awake now" onPress={() => (canPost(k) ? nav.push('group', owl ? { id: owl.id } : { slug: 'night-owl' }) : nav.push('linkEmail'))} />
         <Tile icon="🧺" label="Parent Pantry" onPress={() => nav.push('pantry')} />
@@ -348,6 +356,7 @@ async function openChatWith(k: ReturnType<typeof useKobbi>, nav: ReturnType<type
 
 /* ---------------- post & replies ---------------- */
 export function PostScreen() {
+  const {market}=useLabs();
   const k = useKobbi();
   const nav = useNav();
   const t = useTheme();
@@ -393,7 +402,7 @@ export function PostScreen() {
     };
   }, [id]);
   if (p === undefined) return <Page><Header title="Discussion" onBack={nav.pop} /><T sub>Loading…</T></Page>;
-  if (!p) return <Page><Header title="Discussion" onBack={nav.pop} /><Empty text="This post is no longer available." /></Page>;
+  if (!p||(!market&&listing(p.topic))) return <Page><Header title="Discussion" onBack={nav.pop} /><Empty text="This post is no longer available." /></Page>;
   const mine = p.author === k.user?.id;
   const posting = canPost(k);
   /** "Helpful" (one per person, no downvotes). Shows the change straight away. */
@@ -508,6 +517,8 @@ export function PostScreen() {
 
 const DRAFT = 'kobbi:draft:v1';
 export function NewPostScreen() {
+  const {market}=useLabs();
+  const topics=market?[...TOPICS,...MARKET]:TOPICS;
   const k = useKobbi();
   const nav = useNav();
   const { groups, mine } = useGroups();
@@ -527,9 +538,9 @@ export function NewPostScreen() {
       const d = JSON.parse(x);
       setTitle(d.title ?? '');
       setBody(d.body ?? '');
-      if (!nav.params?.topic) setTopic(d.topic ?? TOPICS[0]);
+      if (!nav.params?.topic && (market||!listing(d.topic))) setTopic(d.topic ?? TOPICS[0]);
     });
-  }, [nav.params?.groupId, nav.params?.topic]);
+  }, [market, nav.params?.groupId, nav.params?.topic]);
   const allowed = groups.filter((g) => mine[g.id] === 'approved');
   const audName = audience ? groups.find((g) => g.id === audience)?.name ?? 'Group' : 'General forum';
   const publish = async () => {
@@ -546,7 +557,8 @@ export function NewPostScreen() {
       <Header title="New post" onBack={nav.pop} />
       <ListRow title="Audience" sub={`${audName} · Change`} onPress={() => setPick(true)} />
       <ListRow title="Display name" sub={`${alias ?? '…'} · Community alias`} />
-      {!audience ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{TOPICS.map((x) => <Chip small key={x} label={x} on={topic === x} onPress={() => setTopic(x)} />)}</View> : null}
+      {!audience ? <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>{topics.map((x) => <Chip small key={x} label={x} on={topic === x} onPress={() => setTopic(x)} />)}</View> : null}
+      {!audience&&market&&listing(topic)&&<Card><T bold>{topic} · Listing</T><T sub>Include the item, condition, general area and {topic==='Sell'?'price in S$':topic==='Swap'?'desired exchange':'free collection details'}. The post is public to forum readers. Delete it once claimed.</T></Card>}
       <Field testID="post-title" label="Title" placeholder="What would you like to ask?" value={title} onChangeText={setTitle} maxLength={120} />
       <Field testID="post-body" label="Message" placeholder="Write your question…" value={body} onChangeText={setBody} multiline maxLength={4000} />
       <Toggle title="Sensitive content" sub="Hide the text behind a tap for readers" value={sensitive} onChange={setSensitive} />
@@ -895,6 +907,7 @@ export function BlockedScreen() {
 }
 
 export function SavedScreen() {
+  const {market}=useLabs();
   const nav = useNav();
   const { saved, toggle } = useSavedGuides();
   const [posts, setPosts] = useState<Post[] | null>(null);
@@ -904,7 +917,7 @@ export function SavedScreen() {
   return (
     <Page>
       <Header title="Saved for later" onBack={nav.pop} />
-      {posts === null ? <T sub>Loading…</T> : posts.length ? posts.map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="Save a post to find it here." />}
+      {posts === null ? <T sub>Loading…</T> : posts.length ? posts.filter(p=>market||!listing(p.topic)).map((p) => <PostRow key={p.id} p={p} onPress={() => nav.push('post', { id: p.id })} />) : <Empty text="Save a post to find it here." />}
       {saved.length ? <T bold>Saved guides</T> : null}
       {GUIDES.filter((g) => saved.includes(g.title)).map((g) => <ListRow key={g.title} title={g.title} sub={`Guide · ${g.src}`} onPress={() => Linking.openURL(g.url)} right={<Pressable hitSlop={10} onPress={() => toggle(g.title)}><Text style={{ fontSize: 18 }}>🔖</Text></Pressable>} />)}
     </Page>

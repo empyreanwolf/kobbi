@@ -1,3 +1,4 @@
+import {Extras} from './extras';
 import React, { useEffect, useState } from 'react';
 import { Linking, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
@@ -76,6 +77,7 @@ export function ResourcesScreen() {
           <Btn small kind="ghost" label="Clinics nearby" onPress={() => nav.push('clinics')} />
         </Row>
       </Card>
+      {k.family && <Extras birth={k.family.baby_birth} open={open} clinics={()=>nav.push("clinics")}/>}
       <Field testID="resource-search" label="What do you need help with?" value={query}
         placeholder="Try jaundice, formula or paternity leave"
         onChangeText={(text) => { setQuery(text); setLimit(8); }} />

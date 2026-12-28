@@ -1,3 +1,4 @@
+import {BuildCard} from './labs';
 import React, { useEffect, useState } from 'react';
 import { Linking, Platform, Pressable, Text, View } from 'react-native';
 import * as Sharing from 'expo-sharing';
@@ -464,7 +465,7 @@ export function HelpScreen() {
   return (
     <Page>
       <Header title="Help & About" onBack={nav.pop} />
-      <Card><T bold>About Kobbi</T><T sub>Mobile app · {BUILD}</T></Card>
+      <BuildCard build={BUILD} />
       <ListRow title="Getting started" sub="Invitations and care records" onPress={() => setFaq(true)} />
       <ListRow title="Frequently asked questions" sub="Timers, sync and privacy" onPress={() => setFaq(true)} />
       <ListRow title="Contact support" sub="Describe an issue" onPress={() => setContact(true)} />
