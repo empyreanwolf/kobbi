@@ -148,3 +148,11 @@ test('rota covers 24 hours, rotates tomorrow and handles no caregivers',()=>{
  assert.notEqual(a[0].people[0],plan.shifts(['A','B'],new Date(2026,11,29),8)[0].people[0]);
  assert.deepEqual(plan.shifts([],new Date(),6),[]);
 });
+test('bedtime averages around midnight and ignores inverted sleep intervals',()=>{
+ const midnight=new Date(2026,11,25).getTime();
+ const rests=[0,1,2,3].map(i=>sleep(midnight-i*24*hr+(i%2?1:-1)*hr,midnight-i*24*hr+16*hr));
+ const result=plan.forecast(rests,midnight+16*hr);
+ assert.equal(result.bed,0);
+ assert.ok(result.earliest<result.next&&result.latest>result.next);
+ assert.equal(plan.forecast([sleep(midnight+17*hr,midnight+16*hr),...rests],midnight+18*hr),null);
+});

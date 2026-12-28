@@ -72,8 +72,17 @@ async function familyChecks(browser) {
     await tap("tab-me");
     await page.getByText("Help & About",{exact:true}).click();
     await id("about-build").click({delay:1550});
-    await page.getByText("Preview all tools",{exact:true}).click();
+    await page.getByText("Enable 8 priorities",{exact:true}).click();
     await page.waitForFunction(()=>JSON.parse(localStorage.getItem("kobbi:preview:v1")||"{}").avatar===true);
+    assert.deepEqual(await page.evaluate(()=>Object.entries(JSON.parse(localStorage.getItem("kobbi:preview:v1"))).filter(([,v])=>v).map(([k])=>k).sort()),["align","avatar","benefits","duty","offline","simple","sleep","year"]);
+    await page.reload();
+    await id("simple-feed").waitFor();
+    await page.getByText("Melayu",{exact:true}).click();
+    await page.waitForFunction(()=>localStorage.getItem("kobbi:grandparents:language")==="2");
+    await tap("duty-badge");
+    await page.getByText("6 h",{exact:true}).click();
+    await page.waitForFunction(()=>localStorage.getItem("kobbi:rotation:test")==="6");
+    await page.getByText("Share weekly plan",{exact:true}).waitFor();
     await page.reload();
     await tap("baby-actions");
     await page.getByText("🍼 Log a feed",{exact:true}).waitFor();
@@ -81,6 +90,17 @@ async function familyChecks(browser) {
     await tap("home-resources");
     await page.getByText("Benefits calculator",{exact:true}).click();
     await page.getByText("Check Baby Bonus rules",{exact:true}).waitFor();
+    await page.reload();
+    await tap("tab-me");
+    await page.getByText("Help & About",{exact:true}).click();
+    await id("about-build").click({delay:1550});
+    await page.getByText("Hide all upgrades",{exact:true}).click();
+    await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem("kobbi:preview:v1"))).every(v=>v===false));
+    await page.reload();
+    await id("cot").waitFor();
+    assert.equal(await id("baby-actions").count(),0);
+    assert.equal(await id("simple-feed").count(),0);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem("kobbi:local:v1")).events),logs);
     console.log('Family navigation and persistence passed');
   }finally{assert.deepEqual(errors,[]);await page.close()}
 }

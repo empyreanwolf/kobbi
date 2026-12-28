@@ -173,11 +173,22 @@ export function StudioEditScreen() {
     const months = Array.from({ length: 12 }, (_, i) => ({ m: i + 1, e: portrait(k.events, i + 1) })).filter((x) => x.e).map((x) => ({ m: x.m, ref: photoOf(x.e!.data) }));
     const year=labs.year&&nav.params?.year;
     if(year){
-      for(let m=1;m<=12;m++){
-        if(months.some(x=>x.m===m))continue;
-        const candidate=k.events.find(e=>e.type==='photo'&&!e.data?.studio&&!e.data?.month&&!!photoOf(e.data)&&monthAge(f.baby_birth,new Date(e.started_at))===m);
-        if(candidate)months.push({m,ref:photoOf(candidate.data)});
+      // Prefer explicitly assigned portraits. Fill gaps with the closest photo to each milestone.
+      const used=new Set(months.map(x=>x.m));
+      const choices=new Map<number,{distance:number;ref:PhotoRef}>();
+      const birth=new Date(f.baby_birth+'T00:00:00');
+      for(const e of k.events){
+        if(e.type!=='photo'||e.data?.studio||e.data?.month)continue;
+        const ref=photoOf(e.data),at=new Date(e.started_at);
+        if(!ref||!(at>=birth))continue;
+        const m=monthAge(f.baby_birth,at);
+        if(m<1||m>12||used.has(m))continue;
+        const last=new Date(birth.getFullYear(),birth.getMonth()+m+1,0).getDate();
+        const milestone=new Date(birth.getFullYear(),birth.getMonth()+m,Math.min(last,birth.getDate()));
+        const distance=at.getTime()-milestone.getTime();
+        if(distance<(choices.get(m)?.distance??Infinity))choices.set(m,{distance,ref});
       }
+      choices.forEach(({ref},m)=>months.push({m,ref}));
     }
     const state = editing?.data?.poster ?? null;
     const refs: (PhotoRef | null)[] = state ? state.slots.map((s: any) => s.ref) : Array.from({ length: 12 }, (_, i) => months.find((x) => x.m === i + 1)?.ref ?? null);

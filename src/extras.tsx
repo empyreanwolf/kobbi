@@ -18,24 +18,34 @@ function Estimate({birth,open}:{birth:string;open:Open}){
  const [deposit,setDeposit]=useState('0');
  const [income,setIncome]=useState('');
  const [working,setWorking]=useState(true);
+ const [citizen,setCitizen]=useState(false);
+ const [married,setMarried]=useState(false);
+ const [employed,setEmployed]=useState(false);
+ const [licensed,setLicensed]=useState(false);
  const valid=(s:string)=>/^\d{1,8}$/.test(s);
  const b=benefits(order,+deposit,+income,working);
  return <>
   <T bold>Singapore · Existing Baby Bonus scheme</T>
   <T sub>Illustration for eligible families with a Singapore citizen child born from 18 February 2025. A new SG Child Support Package is planned. Confirm eligibility, transition and actual awards with the agencies.</T>
+  <T bold>Check a common scenario</T>
+  <Toggle title="Child was a Singapore citizen at birth" value={citizen} onChange={setCitizen}/>
+  <Toggle title="Parents legally married at birth" value={married} onChange={setMarried}/>
+  <Toggle title="Father employed continuously by the same employer for three months before birth" value={employed} onChange={setEmployed}/>
+  <T sub>For later citizenship or marriage, adoption, self-employment or other circumstances, use the official checks. An unchecked condition does not rule out support.</T>
   <T>Birth order</T>
   <Row>{[1,2,3,4,5].map(i=><Chip key={i} small label={i===5?'5+':String(i)} on={order===i} onPress={()=>setOrder(i)}/>)}</Row>
   <Field label="Total parent CDA deposits (whole S$)" value={deposit} onChangeText={setDeposit}/>
-  {birth>='2025-02-18'&&valid(deposit)?<Card><T bold>Cash gift over time · {money(b.gift)}</T><T>First Step grant · {money(b.grant)}</T><T>Government matching · {money(b.match)}</T></Card>:<T sub>Check the birth date and enter a whole amount, or see earlier schemes below.</T>}
+  {citizen&&birth>='2025-02-18'&&valid(deposit)?<Card>{married?<T bold>Cash gift over time · {money(b.gift)}</T>:<T sub>Check cash gift eligibility below.</T>}<T>First Step grant · {money(b.grant)}</T><T>Government matching · {money(b.match)}</T></Card>:<T sub>Confirm citizenship, birth date and whole-dollar deposits, or use the official check.</T>}
   <Btn label="Check Baby Bonus rules" kind="soft" onPress={()=>open(bonus)}/>
   <T bold>Licensed full-day care · monthly ceilings</T>
+  <Toggle title="Enrolled in a licensed full-day centre" value={licensed} onChange={setLicensed}/>
   <Toggle title="Working mother" value={working} onChange={setWorking}/>
   <Field label="Gross household income per month (whole S$)" value={income} onChangeText={setIncome}/>
-  {valid(income)&&<T>Infant care up to {money(b.infant)} · Childcare up to {money(b.child)}</T>}
+  {citizen&&licensed&&valid(income)&&<T>Infant care up to {money(b.infant)} · Childcare up to {money(b.child)}</T>}
   <T sub>Household-income route only. Fees, minimum co-payment, per-person tests and special approvals may change the amount. Inputs stay on this screen.</T>
   <Btn label="Check subsidies" kind="soft" onPress={()=>open(subsidy)}/>
   <T bold>Leave by birth date</T>
-  <T>{birth>='2025-04-01'?'If eligible, 4 weeks of paternity leave and '+(birth>='2026-04-01'?10:6)+' weeks shared between both parents.':'Check the earlier leave rules below.'} Confirm employment criteria, due date and deadlines.</T>
+  <T>{citizen&&married&&employed&&birth>='2025-04-01'?'For this scenario, 4 weeks of paternity leave and '+(birth>='2026-04-01'?10:6)+' weeks shared between both parents.':'Check the official leave rules for your circumstances.'} Confirm employment criteria, due date and deadlines.</T>
   <Btn label="Paternity rules" kind="ghost" onPress={()=>open(leave+'paternity-leave')}/>
   <Btn label="Shared leave rules" kind="ghost" onPress={()=>open(leave+'shared-parental-leave')}/>
  </>

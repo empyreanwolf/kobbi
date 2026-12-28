@@ -42,7 +42,8 @@ export function BuildCard({build}:{build:string}){
  <Sheet title="Developer settings" visible={open} onClose={()=>set(false)}>
  <T sub>Preview tools on this device. Hiding them keeps your records and published posts. Account permissions stay the same.</T>
  {error&&<T>Settings storage unavailable. Changes may be temporary.</T>}
- <Btn label="Preview all tools" onPress={()=>save(defaults(true))}/>
+ <Btn label="Enable 8 priorities" onPress={()=>save({...f,avatar:true,sleep:true,offline:true,align:true,year:true,benefits:true,simple:true,duty:true})}/>
+ <Btn kind="soft" label="Preview all tools" onPress={()=>save(defaults(true))}/>
  <Btn kind="soft" label="Hide all upgrades" onPress={()=>save(defaults(false))}/>
  {keys.map(k=><Toggle key={k} title={names[k]} value={f[k]} onChange={value=>save({...f,[k]:value})}/>)}
  </Sheet></>

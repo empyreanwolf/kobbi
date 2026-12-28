@@ -1,12 +1,12 @@
 import {useLabs} from './labs';
 import {forecast,shifts} from './planning';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Image, Pressable, Text, View } from 'react-native';
+import { Animated, Image, Pressable, Text, View } from 'react-native';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import Svg, { Line, Rect } from 'react-native-svg';
 import { useKobbi } from './store';
 import { useIsTop, useNav, Page } from './nav';
-import { Btn, Card, Chip, DateTimeSheet, Empty, Field, Header, Link, ListRow, Row, Seg, Sheet, T, Tile, Toggle, afterSheet, fmtWhen, isNightNow, useTheme, useTick } from './ui';
+import { Btn, Card, Chip, DateTimeSheet, Empty, Field, Header, Link, ListRow, Row, Seg, Sheet, T, Tile, Toggle, shareText, afterSheet, fmtWhen, isNightNow, useTheme, useTick } from './ui';
 import { ART, Person } from './avatar';
 import { activeSleep, nextDiaperAt, nextFeedAt } from './reminders';
 import { avatarOf, babyAge, CARE_TYPES, describe, fmtClock, fmtMin, H, isToday, memberName } from './records';
@@ -65,6 +65,21 @@ function Nursery({ actions, me, sleeping, reduce, tired, party }: { actions?:()=
   const floor = night ? '#2A1808' : '#EAD7BE';
   const babyH = 54;
   const pending = useRef(false);
+  const [pulse]=useState(()=>new Animated.Value(0));
+  const recent=k.events.find(e=>e.type==='feed'||e.type==='diaper'||e.type==='sleep');
+  const reaction= sleeping?'💤':recent?.type==='feed'?'🍼':recent?.type==='diaper'?'✨':'☀️';
+  const enabled=!!actions && !reduce;
+  useEffect(()=>{
+    if(!enabled)return;
+    pulse.setValue(0);
+    const anim=Animated.sequence([
+      Animated.timing(pulse,{toValue:1,duration:350,useNativeDriver:true}),
+      Animated.delay(750),
+      Animated.timing(pulse,{toValue:0,duration:400,useNativeDriver:true})
+    ]);
+    anim.start();
+    return ()=>anim.stop();
+  },[enabled,pulse,recent?.id,sleeping]);
   return (
     <View style={{ borderRadius: 24, overflow: 'hidden', backgroundColor: wall, borderWidth: 1, borderColor: t.border, height: 270 }}>
       {/* window */}
@@ -94,6 +109,7 @@ function Nursery({ actions, me, sleeping, reduce, tired, party }: { actions?:()=
       {actions && k.canLog && !sleeping && <Pressable accessibilityRole="button" accessibilityLabel="Baby care actions" testID="baby-actions" onPress={actions}
         style={({pressed})=>({position:'absolute',left:75,bottom:12,width:78,height:66,transform:[{scale:pressed?1.12:1}]})}>
         <Text style={{alignSelf:'flex-end',fontSize:19}}>💗</Text></Pressable>}
+      {enabled&&<Animated.View pointerEvents="none" style={{position:'absolute',left:117,bottom:114,opacity:pulse,transform:[{translateY:pulse.interpolate({inputRange:[0,1],outputRange:[0,-24]})}]}}><Text style={{fontSize:25}}>{reaction}</Text></Animated.View>}
       {/* Keep the two hit areas separate. Cot rails never trigger a wake. */}
       <View style={{ position: 'absolute', right: 18, bottom: 16, width: 128, height: 104 }}>
         {k.canLog && (
@@ -136,6 +152,12 @@ export function HomeScreen() {
   const labs=useLabs();
   const [actions,showActions]=useState(false);
   const [language,setLanguage]=useState(0);
+  const languageChanged=useRef(false);
+  useEffect(()=>{
+    AsyncStorage.getItem('kobbi:grandparents:language').then(value=>{
+      if(!languageChanged.current && (value==='1'||value==='2'))setLanguage(Number(value));
+    }).catch(()=>{});
+  },[]);
   const tick = useTick(30_000);
   const k = useKobbi();
   const t = useTheme();
@@ -247,13 +269,13 @@ export function HomeScreen() {
         <Btn label="🧷 Change diaper" onPress={()=>{showActions(false);afterSheet(()=>go('diaper'))}}/>
       </Sheet>}
       {labs.simple && k.canLog && <Card>
-        <Row>{['English','中文','Melayu'].map((l,i)=><Chip key={l} small label={l} on={language===i} onPress={()=>setLanguage(i)}/>)}</Row>
-        {(['feed','diaper','sleep'] as const).map((a,i)=><Pressable key={a} accessibilityRole="button" onPress={()=>go(a)} style={{paddingVertical:13}}>
+        <Row>{['English','中文','Melayu'].map((l,i)=><Chip key={l} small label={l} on={language===i} onPress={()=>{languageChanged.current=true;setLanguage(i);void AsyncStorage.setItem('kobbi:grandparents:language',String(i)).catch(()=>k.say('Could not remember language'))}}/>)}</Row>
+        {(['feed','diaper','sleep'] as const).map((a,i)=><Pressable key={a} accessibilityRole="button" onPress={()=>go(a)} style={{padding:16,backgroundColor:t.soft,borderRadius:16}} testID={'simple-'+a}>
           <T bold size={23}>{['🍼 ','🧷 ','🌙 '][i]}{[['Feed','Diaper',sleeping?'Wake':'Sleep'],['喂奶','换尿布',sleeping?'起床':'睡觉'],['Susu','Lampin',sleeping?'Bangun':'Tidur']][language][i]}</T>
         </Pressable>)}
       </Card>}
       {labs.sleep&&!sleeping&&<Card><T bold>Sleep pattern</T>
-        {sleepPlan?<><T>Next sleep around {fmtWhen(new Date(sleepPlan.next).toISOString())}</T>
+        {sleepPlan?<><T>Next sleep window · {fmtWhen(new Date(sleepPlan.earliest).toISOString())} – {fmtClock(new Date(sleepPlan.latest).toISOString())}</T>
         {sleepPlan.bed!==null&&<T>Usual bedtime · {Math.floor(sleepPlan.bed/60)}:{String(sleepPlan.bed%60).padStart(2,'0')}</T>}
         <T sub>Based on {sleepPlan.count} awake intervals in the last two weeks. Follow your baby’s cues.</T></>:<T sub>Log more recent naps and wake times for an estimate.</T>}
       </Card>}
@@ -357,8 +379,26 @@ function CareTeamSheet({ visible, onClose, onPick, outgoing }: { visible: boolea
   const clock=useTick(60000);
   const date=new Date(clock);
   const [hours,setHours]=useState(8);
+  const key='kobbi:rotation:'+k.family?.id;
+  const [ready,loaded]=useState('');
+  useEffect(()=>{
+    if(!labs.duty||!visible)return;
+    let active=true;
+    AsyncStorage.getItem(key).then(value=>{
+      if(active)setHours(value==='6'||value==='12'?Number(value):8);
+    }).catch(()=>{}).finally(()=>{if(active)loaded(key)});
+    return ()=>{active=false};
+  },[key,labs.duty,visible]);
   const [offset,setOffset]=useState(0);
   const active = k.members.filter((m) => m.status !== 'pending' && m.status !== 'declined');
+  const dates=Array.from({length:7},(_,i)=>new Date(date.getFullYear(),date.getMonth(),date.getDate()+i));
+  const roster=active.filter(m=>m.role!=='view').sort((a,b)=>a.id.localeCompare(b.id));
+  const schedule=(d:Date)=>shifts(["slot"],d,hours).map(slot=>{
+    const until=new Date(d.getFullYear(),d.getMonth(),d.getDate(),slot.to).getTime();
+    const eligible=roster.filter(m=>!m.expires_at||Date.parse(m.expires_at)>=until);
+    const people=shifts(eligible.map(m=>m.name||m.label),d,hours).find(s=>s.from===slot.from)?.people;
+    return slot.from+':00–'+slot.to+':00 · '+(people?.join(' / ')||'Unassigned');
+  });
   const onDuty = k.onDuty;
   const since = onDuty ? k.events.find((e) => e.type === 'duty' && e.member_id === onDuty.id) : undefined;
   const lastSeen = (m: Member) => k.events.find((e) => e.member_id === m.id);
@@ -370,12 +410,13 @@ function CareTeamSheet({ visible, onClose, onPick, outgoing }: { visible: boolea
         {since ? <T sub>Since {fmtWhen(since.started_at)}</T> : null}
         <T sub size={12}>Duty decides whose phone gets the next reminder. Opening this list changes nothing.</T>
       </Card>
-      {labs.duty&&<Card>
+      {labs.duty&&ready===key&&<Card>
        <T bold>Suggested rotation</T>
-       <Row>{[6,8,12].map(n=><Chip small key={n} label={n+' h'} on={hours===n} onPress={()=>setHours(n)}/>)}</Row>
-       <Row>{['Today','Tomorrow'].map((l,i)=><Chip small key={i} label={l} on={offset===i} onPress={()=>setOffset(i)}/>)}</Row>
+       <Row>{[6,8,12].map(n=><Chip small key={n} label={n+' h'} on={hours===n} onPress={()=>{setHours(n);void AsyncStorage.setItem(key,String(n)).catch(()=>k.say('Could not save shift length'))}}/>)}</Row>
+       <View style={{flexDirection:'row',flexWrap:'wrap',gap:6}}>{dates.map((d,i)=><Chip small key={i} label={i===0?'Today':d.toLocaleDateString(undefined,{weekday:'short',day:'numeric'})} on={offset===i} onPress={()=>setOffset(i)}/>)}</View>
        <T sub>Feed · Diaper · Night or day lead</T>
-       {shifts(active.filter(m=>m.role!=='view'&&(!m.expires_at||Date.parse(m.expires_at)>clock)).sort((a,b)=>a.id.localeCompare(b.id)).map(m=>m.name||m.label),new Date(date.getFullYear(),date.getMonth(),date.getDate()+offset),hours).map(x=><T key={x.from}>{x.from}:00–{x.to}:00 · {x.people.join(' / ')}</T>)}
+       {schedule(dates[offset]).map(line=><T key={line}>{line}</T>)}
+       <Btn label="Share weekly plan" kind="soft" onPress={()=>shareText(['Kobbi · Feed / Diaper / Lead',...dates.flatMap(d=>[d.toLocaleDateString(),...schedule(d)])].join('\n'),k.say)}/>
        <T sub>Use the existing handover below to change who receives reminders.</T>
       </Card>}
       {active.filter((m) => m.id !== onDuty?.id).map((m) => {

@@ -594,11 +594,12 @@ async function installPack(){
  catch{say('Pack unavailable. Check connection and browser storage, then retry.')}
  finally{setBusy(false)}
 }
-function fitScene(){
+function fitScene(automatic=false){
  const faces=faceFit.find(img);
+ if(automatic===true&&faces.length!==1)return;
  if(!faces.length)return say('No clear face found. Drag to centre manually.');
  const index=((S.photo.fit??-1)+1)%faces.length,f=faces[index];
- snap();S.frame='circle';
+ if(automatic!==true)snap();S.frame='circle';
  const scale=Math.max(780/img.width,780/img.height);
  const zoom=Math.min(3,Math.max(1,470/f.size/scale));
  const offset=(size,pos)=>Math.max(390-size*scale*zoom/2,Math.min(size*scale*zoom/2-390,(size/2-pos)*scale*zoom));
@@ -649,8 +650,8 @@ async function wallpaper(){
 
 let seg=null;const lib=()=>window.SelfieSegmentation?Promise.resolve():new Promise((ok,no)=>{const s=document.createElement('script');s.src=packUrls?.['selfie_segmentation.js']||I.base+'studio/mp/selfie_segmentation.js';s.crossOrigin='anonymous';s.onload=ok;s.onerror=()=>no(new Error('load'));document.head.append(s)});
 const late=(p,ms)=>Promise.race([p,new Promise((_,no)=>setTimeout(()=>no(new Error('slow')),ms))]);
-async function auto(){if(!img||busy)return;setBusy(true);say('Finding baby… the first time downloads a 6 MB tool',true);let ok=false;
- try{const src=img,m=await late((async()=>{if(I.labs?.offline)await openPack(false).catch(()=>null);await lib();if(!seg){seg=new SelfieSegmentation({locateFile:f=>packUrls?.[f]||I.base+'studio/mp/'+f});seg.setOptions({modelSelection:0})}return await new Promise((res,no)=>{seg.onResults(r=>{const a=mk(256,256);a.getContext('2d',{willReadFrequently:true}).drawImage(r.segmentationMask,0,0,256,256);res(a)});const z=1024/Math.max(src.width,src.height),q=mk(src.width*Math.min(1,z),src.height*Math.min(1,z));q.getContext('2d').drawImage(src,0,0,q.width,q.height);seg.send({image:q}).catch(no)})})(),60000);
+async function auto(){if(!img||busy)return;setBusy(true);say('Finding baby…',true);let ok=false;
+ try{const src=img,m=await late((async()=>{if(I.labs?.offline)await openPack(true).catch(()=>null);await lib();if(!seg){seg=new SelfieSegmentation({locateFile:f=>packUrls?.[f]||I.base+'studio/mp/'+f});seg.setOptions({modelSelection:0})}return await new Promise((res,no)=>{seg.onResults(r=>{const a=mk(256,256);a.getContext('2d',{willReadFrequently:true}).drawImage(r.segmentationMask,0,0,256,256);res(a)});const z=1024/Math.max(src.width,src.height),q=mk(src.width*Math.min(1,z),src.height*Math.min(1,z));q.getContext('2d').drawImage(src,0,0,q.width,q.height);seg.send({image:q}).catch(no)})})(),60000);
   const c=m.getContext('2d'),d=c.getImageData(0,0,256,256),v=d.data;let n=0,red=true;for(let i=3;i<v.length;i+=4)if(v[i]<250){red=false;break}for(let i=0;i<v.length;i+=4){const a=(red?v[i]:v[i+3])/255,b=Math.min(1,Math.max(0,(a-.35)/.4));v[i]=v[i+1]=v[i+2]=255;v[i+3]=b*b*(3-2*b)*255;if(b>.5)n++}c.putImageData(d,0,0);
   if(n<65536*.02||n>65536*.97)throw new Error('none');const out=mk(src.width,src.height),o=out.getContext('2d');o.imageSmoothingQuality='high';o.drawImage(m,0,0,src.width,src.height);snap();mask=out;S.frame='cut';cache=null;ok=true;say('Done. Use Erase or Restore to tidy the edges')}
  catch(e){say(e.message==='none'?"Couldn't find baby. Try Plain background, or Erase by hand":"Couldn't load the cut-out tool. Check your connection, or Erase by hand")}
@@ -675,8 +676,8 @@ Photo(p){p.append(row(btn(img?'Change photo':'Choose photo',()=>pick(false),unde
  p.append(row(...[['arch','Arch'],['circle','Circle'],['full','Full'],['cut','Cut-out']].map(([f,l])=>btn(l,()=>{if(f==='cut'&&!mask)return auto();snap();S.frame=f;brush=0;ui()},S.frame===f))));
  if(S.frame==='cut'){if(!mask)mask=full();p.append(row(btn('✨ Find baby',auto),btn('Plain background',plain)),row(btn('Move',()=>{brush=0;ui()},!brush),btn('Erase',()=>{brush=1;sel=-1;ui()},brush===1),btn('Restore',()=>{brush=2;sel=-1;ui()},brush===2)));
   if(brush){const i=el('input',{type:'range',min:12,max:120,value:bsize,ariaLabel:'Brush size',oninput:()=>{bsize=+i.value}});p.append(row(el('label',{textContent:'Brush'}),i))}p.append(row(btn('White edge',()=>{snap();S.edge=!S.edge;cache=null;ui()},S.edge),btn('Shadow',()=>{snap();S.shadow=!S.shadow;ui()},S.shadow)))}
- if(I.labs?.align)p.append(row(btn('Centre face',fitScene)));
- if(I.labs?.offline)p.append(row(btn('Save offline cut-out pack',installPack)));
+ if(I.labs?.align)p.append(row(btn('Centre face',()=>fitScene()),btn('Original framing',()=>{snap();S.frame='arch';S.photo={x:0,y:0,s:1,r:0};ui()})));
+ if(I.labs?.offline)p.append(row(btn(packUrls?'Offline pack ready':'Save offline cut-out pack',installPack),btn('Plain background',plain)));
  if(I.labs?.motion)p.append(row(btn('Export wallpaper GIF',wallpaper)));
  p.append(slide('Size',.3,3,()=>S.photo.s,v=>S.photo.s=v),slide('Turn',-3.14,3.14,()=>S.photo.r,v=>S.photo.r=v))},
 Scene(p){const d=el('div',{className:'grid'});SCENES.forEach(([n,f],i)=>d.append(el('button',{className:'tile'+(S.bg===i?' on':''),ariaPressed:String(S.bg===i),onclick:()=>{snap();S.bg=i;ui()}},SCENES[i].t||(SCENES[i].t=thumb(c=>{c.scale(132/W,132/W);f(c)})),n)));p.append(d)},
@@ -1421,13 +1422,13 @@ window.kobbi=async m=>{try{
   if(m.mode==='pose'){
    S={v:1,kind:'pose',group:6,index:0,items:[],month:m.month,photo:{x:0,y:0,s:1.7,r:0}};
    tab='150 poses';ui()
-  }else if(m.mode==='poster'){S=m.state||{v:1,kind:'poster',family:!!m.familyMode,layout:m.familyMode||m.year?'album':'stickers',tone:0,lang:0,name:m.name,slots:Array.from({length:m.familyMode?4:12},(_,i)=>{const p=m.months.find(x=>x.m===i+1);return{ref:p?p.ref:null,x:0,y:0,s:1,memo:''}})};imgs=Array(12).fill(null);raws=Array(12).fill(null);tab=m.familyMode?'Month':'Design';if(m.familyMode)sel=0;ui();if(S.decals?.length)decorations.restore().catch(()=>say('Sticker artwork unavailable. Save to retry.'));let bad=0;await Promise.all(S.slots.map(async(s,i)=>{const u=m.urls[i];if(u)try{imgs[i]=await load(u,900)}catch(_){bad++}}));if(bad)say(bad+" photo"+(bad>1?'s':'')+" couldn't load. Check your connection");else if(!imgs.some(Boolean))say(m.familyMode?'Tap a frame to add family photos':'No monthly portraits yet. Tap a month to add photos');ui()}
+  }else if(m.mode==='poster'){S=m.state||{v:1,kind:'poster',family:!!m.familyMode,layout:m.familyMode||m.year?'album':'stickers',tone:0,lang:0,name:m.name,slots:Array.from({length:m.familyMode?4:12},(_,i)=>{const p=m.months.find(x=>x.m===i+1);return{ref:p?p.ref:null,x:0,y:0,s:1,memo:''}})};imgs=Array(12).fill(null);raws=Array(12).fill(null);tab=m.familyMode?'Month':'Design';if(m.familyMode)sel=0;ui();if(S.decals?.length)decorations.restore().catch(()=>say('Sticker artwork unavailable. Save to retry.'));let bad=0;await Promise.all(S.slots.map(async(s,i)=>{const u=m.urls[i];if(u)try{imgs[i]=await load(u,900)}catch(_){bad++}}));if(m.year&&!bad&&imgs.some(Boolean))say(imgs.filter(Boolean).length+' of 12 months filled · Tap any month to change it');else if(bad)say(bad+" photo"+(bad>1?'s':'')+" couldn't load. Check your connection");else if(!imgs.some(Boolean))say(m.familyMode?'Tap a frame to add family photos':'No monthly portraits yet. Tap a month to add photos');ui()}
   else{S={v:1,kind:'scene',bg:m.month%SCENES.length,frame:'arch',photo:{x:0,y:0,s:1,r:0},shadow:true,edge:true,month:m.month,items:[{k:'text',v:mtext(m.month),f:0,c:'#3F3127',x:540,y:1262,s:1,r:0}]};tab='Photo';ui()}}
  if(m.t==='photo'){if(poster()){const i=(sel<0?0:sel)+(m.i||0);if(i>=S.slots.length)return;if(!m.i)snap();imgs[i]=await load(m.data,900);raws[i]=m.data;S.slots[i]={ref:null,x:0,y:0,s:1,memo:S.slots[i].memo};ui()}else{const a=await load(m.data,1200);snap();img=a;mask=cache=null;S.photo={x:0,y:0,s:1,r:0};if(poseMode()){
     const found=faceFit.find(img);
     if(found.length===1)S.photo.face=0;else S.photo.s=1.7;
     tab='Fit face'
-   }if(S.frame==='cut')S.frame='arch';sel=-1;ui()}}
+   }if(S.frame==='cut')S.frame='arch';sel=-1;if(I.labs?.align&&!poseMode())fitScene(true);ui()}}
  if(m.t==='done'){setBusy(false);say(m.text||'')}
 }catch(e){setBusy(false);say("That photo couldn't be opened. Try another one")}};
 window.kobbiTest=()=>({S,img:!!img,mask,imgs:imgs.map(Boolean),scenes:SCENES.length,dress:DRESS.length});

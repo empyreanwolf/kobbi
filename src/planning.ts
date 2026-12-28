@@ -6,18 +6,21 @@ function median(xs:number[]){
 }
 export function forecast(events:Ev[],now:number){
  const sleeps=events.filter(e=>e.type==='sleep').map(e=>({start:Date.parse(e.started_at),end:Date.parse(e.ended_at??'')})).filter(s=>s.start<=now&&s.start>=now-14*24*hour).sort((a,b)=>b.start-a.start);
- if(!sleeps.length||!sleeps[0].end||sleeps[0].end>now)return null;
+ if(!sleeps.length||!sleeps[0].end||sleeps[0].end>now||sleeps[0].end<=sleeps[0].start)return null;
  const gaps:number[]=[],bed:number[]=[];
  sleeps.forEach(({start,end},i)=>{
   if(!(end>start&&end<=now))return;
   const gap=start-sleeps[i+1]?.end;
-  if(gap>0&&gap<12*hour)gaps.push(gap);
+  if(gap>0&&gap<12*hour&&sleeps[i+1]?.end>sleeps[i+1]?.start)gaps.push(gap);
   const d=new Date(start);
-  if(d.getHours()>=17&&end-start>=2*hour)bed.push(d.getHours()*60+d.getMinutes());
+  if((d.getHours()>=17||d.getHours()<3)&&end-start>=2*hour)
+   bed.push((d.getHours()<3?24+d.getHours():d.getHours())*60+d.getMinutes());
  });
  if(gaps.length<3)return null;
  const next=sleeps[0].end+median(gaps);
- return next<now-hour?null:{next,count:gaps.length,bed:bed.length>=3?Math.round(median(bed)):null};
+ const spread=median(gaps.map(g=>Math.abs(g-(next-sleeps[0].end))));
+ const margin=Math.max(15*60000,Math.min(hour,spread));
+ return next+margin<now?null:{next,earliest:Math.max(now,next-margin),latest:next+margin,count:gaps.length,bed:bed.length>=3?Math.round(median(bed))%1440:null};
 }
 export function shifts(ids:string[],date:Date,hours:number){
  if(!ids.length||![6,8,12].includes(hours))return [];
