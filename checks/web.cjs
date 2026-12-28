@@ -5,6 +5,7 @@ async function smoke() {
   const browser = await chromium.launch({channel:'chrome'});
   try {
     if (process.argv.includes('--family')) { await familyChecks(browser); return; }
+    await studioChecks(browser);
     for (const width of [375,1280]) {
       const page = await browser.newPage({viewport:{width,height:812}});
       const errors = [];
@@ -82,4 +83,41 @@ async function familyChecks(browser) {
     await page.getByText("Check Baby Bonus rules",{exact:true}).waitFor();
     console.log('Family navigation and persistence passed');
   }finally{assert.deepEqual(errors,[]);await page.close()}
+}
+
+async function studioChecks(browser){
+  for(const mode of ['family','year','scene']){
+    const page=await browser.newPage({viewport:{width:390,height:844}});
+    const errors=[];
+    page.setDefaultTimeout(12000);
+    page.on('pageerror',e=>errors.push(e.message));
+    try{
+      await page.route('**/*',route=>new URL(route.request().url()).hostname==='127.0.0.1'?route.continue():route.abort());
+      await page.route('**/editor-test',route=>route.fulfill({contentType:'text/html',body:require('node:fs').readFileSync('studio/studio.html','utf8')}));
+      await page.goto('http://127.0.0.1:8090/editor-test');
+      const count=await page.evaluate(async mode=>{
+        window.ReactNativeWebView={postMessage:raw=>{const m=JSON.parse(raw);if(m.image)window.result=m.image}};
+        await window.kobbi({t:'init',mode:mode==='scene'?'scene':'poster',base:'/',familyMode:mode==='family',year:mode==='year',labs:{motion:true,align:true,offline:true},month:2,months:[],urls:[],name:'Family'});
+        const c=document.createElement('canvas');c.width=400;c.height=600;
+        const ctx=c.getContext('2d');ctx.fillStyle='#7777aa';ctx.fillRect(0,0,400,600);
+        for(let i=0;i<(mode==='scene'?1:4);i++)await window.kobbi({t:'photo',i,data:c.toDataURL()});
+        return window.kobbiTest().S.slots?.length??0;
+      },mode);
+      assert.equal(count,mode==='scene'?0:mode==='family'?4:12);
+      if(mode==='scene'){
+        await page.getByText('Centre face',{exact:true}).click();
+        await page.getByText('Save offline cut-out pack',{exact:true}).click();
+        await page.getByText(/Offline pack saved/).waitFor();
+      }
+      await page.getByText(mode==='scene'?'Export wallpaper GIF':'Share',{exact:true}).first().click();
+      await page.waitForFunction(()=>!!window.result);
+      const size=await page.evaluate(async()=>{
+        const im=new Image();im.src=window.result;await im.decode();
+        return [im.width,im.height];
+      });
+      assert.deepEqual(size,mode==='scene'?[270,480]:[3000,3750]);
+      assert.deepEqual(errors,[]);
+      console.log('Studio export passed',mode,size);
+    }finally{await page.close()}
+  }
 }
