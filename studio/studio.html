@@ -468,6 +468,55 @@ function poseSheet(group){
  const sheet=poseAssets.get(group);
  return sheet?.naturalWidth?sheet:null;
 }
+// Estimate modest roll only if two similarly dark, compact eye regions are visible.
+function eyeRoll(data){
+ const gray=(x,y)=>{const i=(y*64+x)*4;return (data[i]*2+data[i+1]*5+data[i+2])/8};
+ function eye(left){
+  let best={score:0};
+  for(let y=22;y<=32;y++)for(let x=left;x<=left+11;x++){
+   let dark=0,light=0;
+   for(let dx=-2;dx<=2;dx++){
+    dark+=gray(x+dx,y);
+    light+=(gray(x+dx,y-4)+gray(x+dx,y+4))/2;
+   }
+   const score=(light-dark)/5;
+   if(score>best.score)best={x,y,score};
+  }
+  return best;
+ }
+ const a=eye(14),b=eye(38);
+ if(Math.min(a.score,b.score)<32||Math.max(a.score,b.score)>2*Math.min(a.score,b.score))return 0;
+ const angle=Math.atan2(a.y-b.y,b.x-a.x);
+ return Math.abs(angle)>.20||Math.abs(angle)<.04?0:angle;
+}
+function fitPose(index){
+ const f=faceFit.find(img)[index];
+ const p={x:0,y:0,r:0,s:1,face:index};
+ if(!I.labs?.align||!f)return p;
+ const ctx=mk(64,64).getContext('2d');
+ ctx.drawImage(img,f.x-f.size/2,f.y-f.size/2,f.size,f.size,0,0,64,64);
+ p.r=eyeRoll(ctx.getImageData(0,0,64,64).data);
+ p.s=Math.cos(p.r)+Math.abs(Math.sin(p.r));
+ p.match=true;
+ return p;
+}
+// Sample the template immediately around its opening once, independent of the family photo.
+const poseTints=new WeakMap();
+function poseTint(sheet,row){
+ if(poseTints.has(row))return poseTints.get(row);
+ const [,x,y,w,h,cx,cy,fw,fh]=row;
+ const ctx=mk(32,32).getContext('2d');
+ ctx.drawImage(sheet,x+w*(cx-.78*fw)/1080,y+h*(cy-.78*fh)/1080,w*fw*1.56/1080,h*fh*1.56/1080,0,0,32,32);
+ const rgba=ctx.getImageData(0,0,32,32).data;
+ const sum=[0,0,0];let count=0;
+ for(let i=0;i<rgba.length;i+=4){
+  if(rgba[i+3]<220)continue;
+  for(let c=0;c<3;c++)sum[c]+=rgba[i+c];
+  count++;
+ }
+ const tint=count?'rgba('+sum.map(v=>Math.round(v/count)).join(',')+',0.075)':'transparent';
+ poseTints.set(row,tint);return tint;
+}
 function paintPose(c,width,sheet,row,source,move){
  const [name,x,y,w,h,cx,cy,fw,fh]=row;
  const unit=width/1080;
@@ -483,6 +532,10 @@ function paintPose(c,width,sheet,row,source,move){
   if(face)faceFit.draw(c,source,face,0,0,fw,fh,p.s,true,p.look);
   else c.drawImage(source,-source.width*k/2,-source.height*k/2,source.width*k,source.height*k);
   c.restore();
+ }
+ if(sheet&&move?.match){
+  c.fillStyle=poseTint(sheet,row);
+  c.fillRect(cx-fw*.63,cy-fh*.63,fw*1.26,fh*1.26);
  }
  if(sheet)c.drawImage(sheet,x,y,w,h,0,0,1080,1080);
  c.restore();
@@ -521,11 +574,12 @@ function faceControls(p){
    btn('Mirror',()=>{snap();S.photo.flip=!S.photo.flip;ui()},!!S.photo.flip,{disabled:!img})));
   if(!img)return p.append(sub('This is a sample face. Choose a well-lit, front-facing close-up to replace it.'));
   const found=faceFit.find(img),idx=S.photo.face;
+  if(I.labs?.align&&idx!=null)p.append(row(btn('Blend colours',()=>{snap();S.photo.match=!S.photo.match;ui()},!!S.photo.match),btn('Reset tilt',()=>{snap();S.photo.r=0;S.photo.s=1;ui()})));
   if(idx!=null)faceFit.controls(p,S.photo.look,(prop,v)=>{
    snap();S.photo.look={...S.photo.look,[prop]:v};ui()
   });
   p.append(row(btn(found.length>1&&idx!=null?'Next face':'Auto fit',()=>{
-    snap();S.photo={x:0,y:0,r:0,s:1,face:((idx??-1)+1)%found.length};ui()
+    snap();S.photo=fitPose(((idx??-1)+1)%found.length);ui()
    },idx!=null,{disabled:!found.length}),sub(faceFit.status(found,idx))),
    slide('Size',.45,10,()=>S.photo.s,v=>S.photo.s=v),slide('Angle',-3.14,3.14,()=>S.photo.r,v=>S.photo.r=v),
    slide('Across',-1500,1500,()=>S.photo.x,v=>S.photo.x=v),slide('Down',-1500,1500,()=>S.photo.y,v=>S.photo.y=v));
@@ -654,7 +708,7 @@ async function auto(){if(!img||busy)return;setBusy(true);say('Finding baby…',t
  try{const src=img,m=await late((async()=>{if(I.labs?.offline)await openPack(true).catch(()=>null);await lib();if(!seg){seg=new SelfieSegmentation({locateFile:f=>packUrls?.[f]||I.base+'studio/mp/'+f});seg.setOptions({modelSelection:0})}return await new Promise((res,no)=>{seg.onResults(r=>{const a=mk(256,256);a.getContext('2d',{willReadFrequently:true}).drawImage(r.segmentationMask,0,0,256,256);res(a)});const z=1024/Math.max(src.width,src.height),q=mk(src.width*Math.min(1,z),src.height*Math.min(1,z));q.getContext('2d').drawImage(src,0,0,q.width,q.height);seg.send({image:q}).catch(no)})})(),60000);
   const c=m.getContext('2d'),d=c.getImageData(0,0,256,256),v=d.data;let n=0,red=true;for(let i=3;i<v.length;i+=4)if(v[i]<250){red=false;break}for(let i=0;i<v.length;i+=4){const a=(red?v[i]:v[i+3])/255,b=Math.min(1,Math.max(0,(a-.35)/.4));v[i]=v[i+1]=v[i+2]=255;v[i+3]=b*b*(3-2*b)*255;if(b>.5)n++}c.putImageData(d,0,0);
   if(n<65536*.02||n>65536*.97)throw new Error('none');const out=mk(src.width,src.height),o=out.getContext('2d');o.imageSmoothingQuality='high';o.drawImage(m,0,0,src.width,src.height);snap();mask=out;S.frame='cut';cache=null;ok=true;say('Done. Use Erase or Restore to tidy the edges')}
- catch(e){say(e.message==='none'?"Couldn't find baby. Try Plain background, or Erase by hand":"Couldn't load the cut-out tool. Check your connection, or Erase by hand")}
+ catch(e){console.warn('Cut-out status',e.message);say(e.message==='none'?"Couldn't find baby. Try Plain background, or Erase by hand":"Couldn't load the cut-out tool. Check your connection, or Erase by hand")}
  setBusy(false);return ok}
 function plain(){if(!img)return;const w=Math.min(700,img.width),h=Math.round(img.height*w/img.width),a=mk(w,h),c=a.getContext('2d',{willReadFrequently:true});c.drawImage(img,0,0,w,h);const d=c.getImageData(0,0,w,h),v=d.data,seen=new Uint8Array(w*h),q=new Int32Array(w*h);let t=0,b=0,n=0;const add=(p,f)=>{if(seen[p])return;const i=p*4,j=f*4;if(f!==p&&Math.abs(v[i]-v[j])+Math.abs(v[i+1]-v[j+1])+Math.abs(v[i+2]-v[j+2])>16)return;const e=(p%w<w/2?0:w-1)*4+(p>w*h/2?(h-1)*w*4:0);if(Math.abs(v[i]-v[e])+Math.abs(v[i+1]-v[e+1])+Math.abs(v[i+2]-v[e+2])>95)return;seen[p]=1;q[t++]=p};
  for(let x=0;x<w;x++){add(x,x);add((h-1)*w+x,(h-1)*w+x)}for(let y=0;y<h;y++){add(y*w,y*w);add(y*w+w-1,y*w+w-1)}while(b<t){const p=q[b++];if(p%w)add(p-1,p);if(p%w<w-1)add(p+1,p);if(p>=w)add(p-w,p);if(p<w*(h-1))add(p+w,p)}
@@ -1426,7 +1480,7 @@ window.kobbi=async m=>{try{
   else{S={v:1,kind:'scene',bg:m.month%SCENES.length,frame:'arch',photo:{x:0,y:0,s:1,r:0},shadow:true,edge:true,month:m.month,items:[{k:'text',v:mtext(m.month),f:0,c:'#3F3127',x:540,y:1262,s:1,r:0}]};tab='Photo';ui()}}
  if(m.t==='photo'){if(poster()){const i=(sel<0?0:sel)+(m.i||0);if(i>=S.slots.length)return;if(!m.i)snap();imgs[i]=await load(m.data,900);raws[i]=m.data;S.slots[i]={ref:null,x:0,y:0,s:1,memo:S.slots[i].memo};ui()}else{const a=await load(m.data,1200);snap();img=a;mask=cache=null;S.photo={x:0,y:0,s:1,r:0};if(poseMode()){
     const found=faceFit.find(img);
-    if(found.length===1)S.photo.face=0;else S.photo.s=1.7;
+    if(found.length===1)S.photo=fitPose(0);else S.photo.s=1.7;
     tab='Fit face'
    }if(S.frame==='cut')S.frame='arch';sel=-1;if(I.labs?.align&&!poseMode())fitScene(true);ui()}}
  if(m.t==='done'){setBusy(false);say(m.text||'')}

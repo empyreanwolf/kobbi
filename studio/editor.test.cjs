@@ -63,3 +63,14 @@ test('animated wallpaper writes looping GIF89a with multiple frames',()=>{
  assert.ok(buf.includes('NETSCAPE2.0'));
  assert.equal(buf.at(-1),59);
 });
+
+test('portrait roll corrects modest tilt and leaves uncertain input untouched',()=>{
+ const estimate=new Function(section('function eyeRoll','function fitPose')+';return eyeRoll')();
+ const data=new Uint8ClampedArray(64*64*4).fill(215);
+ assert.equal(estimate(data),0);
+ const mark=(x,y)=>data.fill(30,4*(y*64+x),4*(y*64+x+5));
+ mark(15,24);
+ assert.equal(estimate(data),0);
+ mark(39,27);
+ assert.ok(Math.abs(estimate(data)+Math.atan(3/24))<0.001);
+});

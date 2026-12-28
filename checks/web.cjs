@@ -2,7 +2,7 @@
 const { chromium } = require('playwright-core');
 const assert = require('node:assert/strict');
 async function smoke() {
-  const browser = await chromium.launch({channel:'chrome'});
+  const browser = await chromium.launch({channel:'chrome',args:['--enable-unsafe-swiftshader']});
   try {
     if (process.argv.includes('--family')) { await familyChecks(browser); return; }
     await studioChecks(browser);
@@ -140,6 +140,8 @@ async function studioChecks(browser){
       console.log('Studio export passed',mode,size);
       if(mode==='scene'){
         await page.reload();
+        page.on("console",m=>console.log("model",m.text().slice(0,200)));
+        page.on("requestfailed",r=>console.log("blocked",r.url().slice(0,140)));
         await page.route('**/studio/mp/**',route=>route.abort());
         const outcome=await page.evaluate(async()=>{
           window.ReactNativeWebView={postMessage:()=>{}};
