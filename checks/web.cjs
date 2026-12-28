@@ -140,8 +140,8 @@ async function studioChecks(browser){
       console.log('Studio export passed',mode,size);
       if(mode==='scene'){
         await page.reload();
-        page.on("console",m=>console.log("model",m.text().slice(0,200)));
-        page.on("requestfailed",r=>console.log("blocked",r.url().slice(0,140)));
+
+
         await page.route('**/studio/mp/**',route=>route.abort());
         const outcome=await page.evaluate(async()=>{
           window.ReactNativeWebView={postMessage:()=>{}};
@@ -154,6 +154,9 @@ async function studioChecks(browser){
         });
         console.log('Offline inference test',outcome);
         assert.match(outcome,/Couldn't find baby|Done/);
+        await page.getByText('Erase',{exact:true}).waitFor();
+        await page.getByText('Restore',{exact:true}).waitFor();
+        assert.deepEqual(errors,[]);
       }
     }finally{await page.close()}
   }
