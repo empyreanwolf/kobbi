@@ -138,6 +138,21 @@ async function studioChecks(browser){
       assert.deepEqual(size,mode==='scene'?[270,480]:[3000,3750]);
       assert.deepEqual(errors,[]);
       console.log('Studio export passed',mode,size);
+      if(mode==='scene'){
+        await page.reload();
+        await page.route('**/studio/mp/**',route=>route.abort());
+        const outcome=await page.evaluate(async()=>{
+          window.ReactNativeWebView={postMessage:()=>{}};
+          await window.kobbi({t:'init',mode:'scene',base:'/',labs:{align:true,offline:true},month:1,months:[],name:'Demo'});
+          const c=document.createElement('canvas');c.width=400;c.height=500;
+          const g=c.getContext('2d');g.fillStyle='blue';g.fillRect(0,0,400,500);
+          await window.kobbi({t:'photo',i:0,data:c.toDataURL()});
+          await auto();
+          return document.getElementById('msg').innerText;
+        });
+        console.log('Offline inference test',outcome);
+        assert.match(outcome,/Couldn't find baby|Done/);
+      }
     }finally{await page.close()}
   }
 }
