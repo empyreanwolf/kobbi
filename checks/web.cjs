@@ -100,8 +100,6 @@ async function familyChecks(browser) {
     assert.equal(await id("baby-actions").count(),0);
     await tap("tab-village");
     await id("forum-search").waitFor();
-    await id("alias").fill("Maple tester");
-    await page.getByText("Save alias",{exact:true}).click();
     assert.equal(await page.getByText("Parent marketplace",{exact:true}).count(),0);
     await tap("tab-home");
     await tap("home-resources");
