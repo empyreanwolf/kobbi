@@ -81,6 +81,25 @@ async function familyChecks(browser) {
     await tap("home-resources");
     await page.getByText("Benefits calculator",{exact:true}).click();
     await page.getByText("Check Baby Bonus rules",{exact:true}).waitFor();
+    await page.reload();
+    await tap("tab-village");
+    await page.getByText("Parent marketplace",{exact:true}).waitFor();
+    await tap("tab-me");
+    await page.getByText("Help & About",{exact:true}).click();
+    await id("about-build").click({delay:1550});
+    await page.getByText("Hide all upgrades",{exact:true}).click();
+    await page.waitForFunction(()=>Object.values(JSON.parse(localStorage.getItem("kobbi:preview:v1"))).every(v=>v===false));
+    await page.reload();
+    await id("cot").waitFor();
+    assert.equal(await id("baby-actions").count(),0);
+    await tap("tab-village");
+    await id("forum-search").waitFor();
+    assert.equal(await page.getByText("Parent marketplace",{exact:true}).count(),0);
+    await tap("tab-home");
+    await tap("home-resources");
+    await id("resource-search").waitFor();
+    assert.equal(await page.getByText("Benefits calculator",{exact:true}).count(),0);
+    assert.deepEqual(await page.evaluate(()=>JSON.parse(localStorage.getItem("kobbi:local:v1")).events),logs);
     console.log('Family navigation and persistence passed');
   }finally{assert.deepEqual(errors,[]);await page.close()}
 }
